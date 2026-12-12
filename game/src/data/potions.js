@@ -1,0 +1,21 @@
+// Eighteen bottled shortcuts. Tuple: [name, icon, description, effect code, price].
+export const POTIONS = [
+  ["Ember Draught", "🧪", "Gain 2 Energy.", "energy2", 45],
+  ["Salt Tonic", "🍶", "Heal 12 HP.", "heal12", 40],
+  ["Verdigris Elixir", "⚗", "Gain 14 Block.", "block14", 42],
+  ["Violet Phial", "🔮", "Draw 3 cards.", "draw3", 48],
+  ["Toll Token, Liquid", "◉", "Gain 4 Toll.", "toll4", 38],
+  ["Scorch Oil", "🛢", "Apply 6 Scorch to all enemies.", "scorchAll6", 52],
+  ["Rust Remover, Reverse", "🧴", "Apply 3 Rust to all enemies.", "rustAll3", 50],
+  ["Drowse Perfume", "🌸", "Apply 3 Sap to all enemies.", "sapAll3", 50],
+  ["Might Mead", "🍺", "Gain 2 Might.", "might2", 55],
+  ["Chain Grease", "🛠", "Your chain counts as +2 links.", "chainPlus2", 46],
+  ["Phoenix Sip", "🔥", "Heal 20 HP.", "heal20", 70],
+  ["Gatehouse Brandy", "🥃", "Gain 20 Block and 1 Energy.", "blockEnergy", 68],
+  ["Ledger Ink, Drinkable", "🖋", "Draw 2 and gain 2 Toll.", "drawToll", 54],
+  ["Ashen Antidote", "💊", "Clear your Sap and Rust, heal 6.", "antidote", 36],
+  ["Tide in a Bottle", "🌊", "Gain 3 Regen.", "regen3", 58],
+  ["Foundry Flux", "🏭", "Gain 4 Plating.", "plating4", 56],
+  ["Eclipse Cordial", "🌑", "Deal 18 damage to all enemies.", "damageAll18", 72],
+  ["The Ninth Sip", "🧾", "Gain 1 Energy, draw 2, gain 2 Toll.", "ninthSip", 80],
+];

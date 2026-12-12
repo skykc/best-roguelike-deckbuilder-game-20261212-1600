@@ -1,0 +1,28 @@
+// Twenty-four roadside events. Tuple: [name, story, choice A label, effect A, choice B label, effect B].
+// Effect codes are resolved in engine/eventRules.js.
+export const EVENTS = [
+  ["The Toll-Free Shrine", "A shrine where nobody has ever paid. The bowl is full anyway.", "Leave 30 gold, heal 14", "payHeal30", "Take 45 gold, lose 6 HP", "stealGold"],
+  ["A Caravan of Ghosts", "They offer passage through the ash, for a memory.", "Give a card, gain a relic", "cardForRelic", "Walk on, heal 6", "heal6"],
+  ["The Exact-Change Fountain", "Every coin thrown lands heads. Every single one.", "Throw 20 gold, gain 3 Toll next fight", "fountain", "Drink, heal 10", "heal10"],
+  ["An Abandoned Tollbooth", "The ledger inside is open to your name. The ink is wet.", "Read it: upgrade a card", "upgrade", "Burn it: +40 gold", "gold40"],
+  ["The Salt Widow's Tea", "She insists. The tea is excellent. The price is a story.", "Tell it: heal 16", "heal16", "Pay 35 gold instead", "pay35"],
+  ["A Bridge of Receipts", "Paper, layered a thousand deep. It holds. Mostly.", "Cross fast: lose 5 HP, +50 gold", "bridgeFast", "Cross slow: heal 4", "heal4"],
+  ["The Foundry's Lost Bell", "It rings when nobody touches it. It is ringing now.", "Ring back: gain a relic, lose 8 HP", "bellRelic", "Muffle it: +6 Max HP", "maxHp6"],
+  ["Violet Perfume Seller", "One whiff and your enemies forget their plans.", "Buy for 40 gold: Sap all, next fight", "perfume", "Decline politely", "nothing"],
+  ["The Ember Confessional", "Confess a debt, leave lighter.", "Confess: remove a card", "removeCard", "Keep it: +8 Max HP", "maxHp8"],
+  ["A Tollkeeper's Grave", "The eighth of your line. Her stamp still works.", "Take the stamp: gain a card", "gainCard", "Leave flowers: heal 12", "heal12"],
+  ["The Drowned Toll Road", "Underwater, the booths still charge exact change.", "Dive: +70 gold, lose 9 HP", "dive", "Detour: heal 5", "heal5"],
+  ["Chainmaker's Workshop", "She will reforge one link of your chain, free.", "Reforge: upgrade a card", "upgrade", "Buy links: +3 Toll next fight", "toll3"],
+  ["The Market of Second Chances", "Everything here was lost once. Some of it was yours.", "Buy back: gain a relic for 60 gold", "buyRelic60", "Browse: +25 gold", "gold25"],
+  ["Ashen Rain", "It falls upward here. It stings either way.", "Shelter: heal 9", "heal9", "Walk through: +5 Max HP, lose 4 HP", "ashRain"],
+  ["The Ninth Toll, Early", "A gate that should not exist yet. It knows your name.", "Pay 50 gold: gain a rare card", "rareCard50", "Turn back: heal 8", "heal8"],
+  ["A Duel of Ledgers", "An auditor challenges your arithmetic. Winner keeps both books.", "Accept: lose 10 HP, gain a relic", "duelRelic", "Decline: +30 gold", "gold30"],
+  ["The Verdigris Garden", "Copper flowers, opening at dusk, closing on fingers.", "Pick one: +7 Max HP", "maxHp7", "Pick three: lose 7 HP, +55 gold", "garden3"],
+  ["Salt Flat Mirage", "A tollbooth, shimmering. Inside, your younger self, charging you.", "Pay yourself 25 gold: heal 18", "paySelf", "Argue: gain a card", "gainCard"],
+  ["The Ember Post Office", "Letters to the dead, postage due. One is addressed to you.", "Open it: upgrade a card", "upgrade", "Return to sender: +35 gold", "gold35"],
+  ["A Quiet Rest Stop", "Benches, a kettle, no prices anywhere. Suspicious.", "Rest: heal 15", "heal15", "Search: gain a potion", "potion"],
+  ["The Chain Gang's Song", "They sing in links. The rhythm gets into your hands.", "Sing along: chain +1 next fight", "chainSong", "Listen: heal 7", "heal7"],
+  ["Violet Eclipse, Brief", "For one minute, every debt is forgiven. Shops included.", "Rush the shops: +60 gold", "gold60", "Watch it: +6 Max HP", "maxHp6"],
+  ["The Tollkeeper's Union", "They vote you a bonus. Unanimous. Slightly tearful.", "Accept: +45 gold, heal 6", "unionBonus", "Donate it back: gain a relic", "donateRelic"],
+  ["Your Own Shadow, Waiting", "It holds a receipt with your handwriting. The amount is blank.", "Sign it: gain a rare card, lose 12 HP", "shadowSign", "Refuse: heal 10", "heal10"],
+];
