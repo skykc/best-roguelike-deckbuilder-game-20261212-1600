@@ -1,7 +1,12 @@
-// Small screen shake when a big hit lands; magnitude scales with damage.
-export function shakeClass(damage) {
-  if (damage >= 18) return "shake-big";
-  if (damage >= 9) return "shake-small";
-  return "";
+// Screen shake: small, decays fast, only when real damage lands.
+export function shakeOffset(amount, time) {
+  if (amount <= 0) return { x: 0, y: 0 };
+  return {
+    x: Math.sin(time * 91) * amount,
+    y: Math.cos(time * 113) * amount * 0.7,
+  };
 }
-export function hitStopMs(damage) { return damage >= 18 ? 90 : damage >= 9 ? 45 : 0; }
+
+export function decayShake(amount, dt) {
+  return Math.max(0, amount - dt * 26);
+}

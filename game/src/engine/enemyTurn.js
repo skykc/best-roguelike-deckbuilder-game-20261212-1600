@@ -1,58 +1,101 @@
-// The enemy turn: Scorch ticks, intents land exactly as advertised, statuses fade.
-import { currentIntent } from "./enemyIntents.js";
-import { addStatus, tickDown } from "./statusEffects.js";
-import { hurtPlayer } from "./cardEffects.js";
-import { discardHand } from "./deckPiles.js";
-import { beginPlayerTurn } from "./combatState.js";
+// Enemy turn and turn cycle: status ticks, intents execute exactly as
+// printed, Block resets, energy refills, a fresh hand is drawn.
+import { currentIntent, advanceIntent } from "./enemyIntents.js";
+import { modifiedDamage, applyStatus, tickStatus } from "./statusEffects.js";
+import { discardHand, drawCards } from "./deckPiles.js";
+import { resetChain } from "./chainCombo.js";
+import { HERO } from "../data/hero.js";
+import { heal } from "./runState.js";
 
-export function endPlayerTurn(run, combat) {
-  discardHand(combat);
-  // powers that tick at end of Tessa's turn
-  if (combat.powers.powerSap) combat.enemies.forEach((e) => e.hp > 0 && addStatus(e, "sap", 1));
-  if (combat.powers.powerRust) combat.enemies.forEach((e) => e.hp > 0 && addStatus(e, "rust", 1));
-  if (combat.powers.powerRegen) run.hp = Math.min(run.maxHp, run.hp + 2);
-  if (combat.powers.powerMight) addStatus(combat, "might", 1);
-  if (combat.powers.powerPlating) addStatus(combat, "plating", 1);
+export function hurtPlayer(game, base, attacker) {
+  const combat = game.combat;
+  const run = game.run;
+  const dmg = modifiedDamage(base, attacker ? attacker.status : null, combat.playerStatus);
+  const blocked = Math.min(combat.playerBlock, dmg);
+  combat.playerBlock -= blocked;
+  const dealt = dmg - blocked;
+  run.hp -= dealt;
+  if (dealt > 0) {
+    combat.shake = Math.max(combat.shake, 6);
+    game.addFloater(null, `-${dealt} HP`, "#ff5a4d");
+    game.sound.hit();
+  } else {
+    game.addFloater(null, "BLOCKED", "#6fc3ff");
+  }
+  return dealt;
+}
+
+export function executeIntent(game, enemy) {
+  const move = currentIntent(enemy);
+  const combat = game.combat;
+  if (move.kind === "attack") {
+    const hits = move.hits || 1;
+    for (let h = 0; h < hits; h++) {
+      hurtPlayer(game, move.dmg + enemy.strength + game.run.mods.dmgBonus +
+        (enemy.boss ? game.run.mods.bossDmgBonus : 0), enemy);
+      if (game.run.hp <= 0) break;
+    }
+    if (move.heal) enemy.hp = Math.min(enemy.maxHp, enemy.hp + move.heal);
+    game.log(`${enemy.name} attacks for ${move.dmg + enemy.strength}${hits > 1 ? `×${hits}` : ""}.`);
+  } else if (move.kind === "block") {
+    enemy.block += move.amt;
+    game.log(`${enemy.name} gains ${move.amt} Block.`);
+  } else if (move.kind === "buff") {
+    enemy.strength += move.str;
+    game.log(`${enemy.name} gains +${move.str} Strength (now ${enemy.strength}).`);
+  } else if (move.kind === "debuff") {
+    if (move.weak) applyStatus({ status: combat.playerStatus }, "weak", move.weak);
+    if (move.vuln) applyStatus({ status: combat.playerStatus }, "vuln", move.vuln);
+    game.log(`${enemy.name} curses you: ${move.weak ? `Weak ${move.weak}` : `Vulnerable ${move.vuln}`}.`);
+  }
+  advanceIntent(enemy);
+}
+
+export function endTurn(game) {
+  const combat = game.combat;
+  const run = game.run;
+  if (!combat || combat.over) return;
+
+  // Player status ticks first (burn/poison on the keeper), then foes act.
+  const selfTick = tickStatus({ status: combat.playerStatus });
+  if (selfTick > 0) { run.hp -= selfTick; game.log(`Your statuses tick for ${selfTick}.`); }
+
   for (const enemy of combat.enemies) {
-    if (enemy.hp <= 0) continue;
-    if (enemy.status.scorch > 0) {
-      const burn = enemy.status.scorch;
-      enemy.hp -= burn;
-      combat.floaters.push({ target: enemy.uid, text: `🔥-${burn}`, cls: "dmg" });
-      combat.log.push(`Scorch burns ${enemy.name} for ${burn}.`);
-      tickDown(enemy, "scorch");
-      if (enemy.hp <= 0) { run.stats.kills += 1; if (enemy.boss) run.stats.bosses += 1; if (enemy.elite) run.stats.elites += 1; continue; }
+    if (enemy.hp <= 0 || run.hp <= 0) continue;
+    const tick = tickStatus(enemy);
+    if (tick > 0) {
+      enemy.hp -= tick;
+      game.addFloater(enemy, `-${tick}`, "#9be15d");
+      game.log(`${enemy.name} burns and festers for ${tick}.`);
+      if (enemy.hp <= 0 && !enemy.counted) {
+        enemy.counted = true;
+        run.stats.kills += 1;
+        if (enemy.elite) run.stats.elites += 1;
+        if (enemy.boss) run.stats.bosses += 1;
+        continue;
+      }
     }
     enemy.block = 0;
-    const mv = currentIntent(enemy);
-    enemy.moveIdx += 1;
-    if (mv.kind === "hit") {
-      for (let h = 0; h < mv.hits; h++) hurtPlayer(run, combat, mv.amount, enemy, enemy.name);
-      if (combat.status.plating) {
-        enemy.hp -= combat.status.plating;
-        combat.floaters.push({ target: enemy.uid, text: `🛡-${combat.status.plating}`, cls: "dmg" });
-      }
-    } else if (mv.kind === "block") {
-      enemy.block += mv.amount;
-      combat.log.push(`${enemy.name} gains ${mv.amount} Block.`);
-    } else if (mv.kind === "buff") {
-      addStatus(enemy, "might", mv.amount);
-      combat.log.push(`${enemy.name} gains ${mv.amount} Might.`);
-    } else if (mv.kind === "goldSteal") {
-      const stolen = Math.min(run.gold, 15);
-      run.gold -= stolen;
-      combat.floaters.push({ target: "hero", text: `-${stolen} 🪙`, cls: "hurt" });
-      combat.log.push(`${enemy.name} steals ${stolen} gold.`);
-    } else {
-      addStatus(combat, mv.kind, mv.amount);
-      combat.log.push(`${enemy.name} applies ${mv.amount} ${mv.kind} to Tessa.`);
-    }
-    tickDown(enemy, "rust"); tickDown(enemy, "sap");
-    if (run.hp <= 0) break;
+    executeIntent(game, enemy);
   }
-  tickDown(combat, "rust"); tickDown(combat, "sap");
-  if (combat.enemies.every((e) => e.hp <= 0)) { combat.over = true; return "won"; }
-  if (run.hp <= 0) { combat.over = true; return "lost"; }
-  beginPlayerTurn(run, combat);
-  return "continue";
+
+  game.afterAction();
+  if (combat.over || run.hp <= 0) return;
+
+  // New turn: reset Block, refill energy, draw a fresh hand, chain resets.
+  combat.turn += 1;
+  combat.playerBlock = combat.powers.blockPerTurn;
+  combat.energy = combat.maxEnergy + combat.powers.energyPerTurn +
+    (combat.totals.energyPerTurn && combat.turn % 3 === 0 ? 1 : 0);
+  if (combat.powers.healPerTurn) heal(run, combat.powers.healPerTurn);
+  if (combat.powers.poisonPerTurn) {
+    for (const e of combat.enemies) if (e.hp > 0) applyStatus(e, "poison", combat.powers.poisonPerTurn);
+  }
+  discardHand(combat.piles);
+  const extraDraw = combat.powers.drawPerTurn +
+    (game.run.relics.includes("mirror-shard") && combat.turn % 2 === 0 ? 1 : 0);
+  drawCards(run.rng, combat.piles, HERO.handSize + extraDraw);
+  resetChain(combat.chain);
+  game.log(`Turn ${combat.turn}. Energy ${combat.energy}/${combat.maxEnergy}.`);
+  game.sound.ui();
 }

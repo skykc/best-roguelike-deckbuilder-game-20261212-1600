@@ -1,267 +1,386 @@
-// Emberledger — chain one suit, break it, and the toll pays you back.
-// A roguelike deckbuilder: Tessa Quill walks the Cinder Causeway through four
-// acts of branching rooms, drafting cards and relics, reading numbered enemy
-// intents, and paying the Ninth Toll in full.
-import { createRun, startAct, cardInstance } from "./engine/runState.js";
+// EMBERLEDGER — 136 cards, 44 foes, 8 bosses, 52 relics, 4 acts.
+// Every card you burn is written in the ledger. Main orchestrator: screens,
+// dispatch, the render loop, and the glue between engine and views.
+import { HitRegions } from "./core/hitRegions.js";
+import { attachMouse } from "./core/inputMouse.js";
+import { attachKeyboard } from "./core/inputKeyboard.js";
+import { loadBest, recordRun } from "./core/saveRun.js";
+import { shotState } from "./core/shotStates.js";
+import { newRun, advanceAct, gainRelic } from "./engine/runState.js";
 import { startCombat } from "./engine/combatState.js";
-import { playCard, retarget } from "./engine/playCard.js";
-import { endPlayerTurn } from "./engine/enemyTurn.js";
-import { spendToll } from "./engine/chainCombo.js";
-import { drawCards } from "./engine/deckPiles.js";
-import { combatRewards, treasureRewards } from "./engine/rewards.js";
-import { grantRelic } from "./engine/relicHooks.js";
+import { playCardAt, spendToll } from "./engine/playCard.js";
+import { endTurn } from "./engine/enemyTurn.js";
+import { combatRewards, unownedRelic } from "./engine/rewards.js";
+import { draftOffers } from "./engine/draftRules.js";
+import { applyRest, forgeRemove } from "./engine/restRules.js";
+import { rollShop } from "./engine/shopRules.js";
+import { rollEvent, applyEventChoice } from "./engine/eventRules.js";
 import { drinkPotion } from "./engine/potionRules.js";
-import { resolveEvent } from "./engine/eventRules.js";
-import { doRest, doForge, doStudy } from "./engine/restRules.js";
-import { stockShop, buyCard, buyRelic, buyPotion, removeCardAt } from "./engine/shopRules.js";
-import { nodeById } from "./engine/mapGen.js";
-import { scoreBreakdown } from "./engine/scoreRun.js";
-import { EVENTS } from "./data/events.js";
-import { pick } from "./core/rng.js";
-import { setupShot } from "./core/shotStates.js";
-import { bindKeyboard } from "./core/inputKeyboard.js";
-import { bindMouse } from "./core/inputMouse.js";
-import { recordRun } from "./core/saveRun.js";
-import { hudBarHtml } from "./ui/hudBar.js";
-import { footerStripHtml } from "./ui/footerStrip.js";
-import { titleHtml } from "./ui/titleView.js";
-import { combatHtml } from "./ui/combatView.js";
-import { mapHtml } from "./ui/mapView.js";
-import { draftHtml } from "./ui/draftView.js";
-import { shopHtml } from "./ui/shopView.js";
-import { eventHtml } from "./ui/eventView.js";
-import { restHtml } from "./ui/restView.js";
-import { deckHtml } from "./ui/deckView.js";
-import { victoryHtml } from "./ui/victoryView.js";
-import { cardHtml } from "./ui/cardView.js";
-import { shakeClass } from "./render/screenShake.js";
-import { playCardSound, chainBreakSound } from "./audio/cardSounds.js";
-import { hitSound, hurtSound, killSound, blockSound } from "./audio/hitSounds.js";
-import { clickSound, coinSound, tollBellSound, victorySound, defeatSound, endTurnSound } from "./audio/uiSounds.js";
-import { setMuted, isMuted } from "./audio/audioEngine.js";
-import { startDrone } from "./audio/ambientDrone.js";
+import { travelTo } from "./engine/travelRules.js";
+import { liveScore } from "./engine/scoreRun.js";
+import { AudioEngine } from "./audio/audioEngine.js";
+import { AmbientDrone } from "./audio/ambientDrone.js";
+import { cardSound, draftSound } from "./audio/cardSounds.js";
+import { hitSound, deathSound, victorySound } from "./audio/hitSounds.js";
+import { uiClick, travelSound, coinSound, tollBell } from "./audio/uiSounds.js";
+import { Particles } from "./render/particles.js";
+import { shakeOffset, decayShake } from "./render/screenShake.js";
+import { drawHudBar } from "./ui/hudBar.js";
+import { drawRelicBar } from "./ui/relicBar.js";
+import { drawFooterStrip } from "./ui/footerStrip.js";
+import { drawTitleScreen } from "./ui/titleView.js";
+import { drawCombat } from "./ui/combatView.js";
+import { drawMap } from "./ui/mapView.js";
+import { drawDraft } from "./ui/draftView.js";
+import { drawRest } from "./ui/restView.js";
+import { drawEvent } from "./ui/eventView.js";
+import { drawShop } from "./ui/shopView.js";
+import { drawVictory } from "./ui/victoryView.js";
+import { drawDeckOverlay } from "./ui/deckView.js";
+import { drawHelpOverlay } from "./ui/helpView.js";
+import { Floaters } from "./ui/damageNumbers.js";
+import { enemyPositions } from "./ui/enemyView.js";
+import { HERO_POS } from "./ui/heroView.js";
+import { cardById } from "./data/cards/allCards.js";
+import { relicById } from "./data/relics/allRelics.js";
+import { gainPotion } from "./engine/runState.js";
 
-const params = new URLSearchParams(location.search);
-const seed = Number(params.get("seed")) || Math.floor(Math.random() * 1e9);
-let G = { screen: "title", run: null, combat: null, rewards: null, shop: null, event: null,
-  eventResult: null, restMode: null, message: "", overlay: null, ascension: 0, won: false, shake: "" };
+const W = 1280;
+const H = 800;
 
-if (params.get("shot")) {
-  G = { ...G, ...setupShot(params.get("shot"), seed) };
-}
+class Emberledger {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.hits = new HitRegions();
+    this.hover = { x: -99, y: -99 };
+    this.hoverAction = null;
+    this.hoverData = null;
+    this.best = loadBest();
+    this.ascension = 0;
+    this.overlay = null;
+    this.floaters = new Floaters();
+    this.particles = new Particles();
+    this.heroFlash = 0;
+    this.recorded = false;
 
-const root = document.getElementById("app");
+    const audio = new AudioEngine();
+    this.audio = audio;
+    this.drone = new AmbientDrone(audio);
+    this.sound = {
+      card: (suit) => cardSound(audio, suit),
+      hit: () => { hitSound(audio); this.heroFlash = 0.25; },
+      ui: () => uiClick(audio),
+    };
 
-function render() {
-  const { run, combat } = G;
-  let body = "";
-  if (G.screen === "title" || !run) body = titleHtml({ ascension: G.ascension });
-  else if (G.overlay === "deck") body = deckHtml(run);
-  else if (G.overlay === "map") body = mapHtml(run, { readOnly: true }) +
-    `<button class="skip-btn" data-action="close-overlay">Close map <small>(Esc)</small></button>`;
-  else if (G.screen === "combat") body = combatHtml(run, combat, G.shake);
-  else if (G.screen === "map") body = mapHtml(run);
-  else if (G.screen === "draft") body = draftHtml(run, G.rewards);
-  else if (G.screen === "shop") body = shopHtml(run, G.shop, G.message);
-  else if (G.screen === "event") body = eventHtml(run, G.event, G.eventResult);
-  else if (G.screen === "rest") body = restHtml(run, G.restMode, G.message);
-  else if (G.screen === "treasure") body = `<section class="event-screen"><h2>🧰 TREASURE</h2>
-    <p class="event-story">${G.message}</p>
-    <button class="skip-btn" data-action="leave-node">Back to the road → map</button></section>`;
-  else if (G.screen === "victory" || G.screen === "defeat") body = victoryHtml(run, G.won);
-  root.innerHTML = `${run && G.screen !== "title" ? hudBarHtml(run, combat, { muted: isMuted() }) : ""}
-    <main class="screen">${body}</main>${footerStripHtml()}`;
-  G.shake = "";
-  if (params.get("shot")) window.__shotReady = true;
-}
+    const params = new URLSearchParams(location.search);
+    const seed = Number(params.get("seed")) || Math.floor(Math.random() * 1e9);
+    this.seed = seed;
+    const shot = params.get("shot");
+    const staged = shot ? shotState(shot, seed) : null;
+    if (staged) {
+      this.run = staged.run;
+      this.combat = staged.combat;
+      this.screen = staged.screen;
+      this.shotMode = true;
+    } else {
+      this.run = newRun(seed, 0);
+      this.combat = null;
+      this.screen = "title";
+      this.shotMode = false;
+    }
+    this.reward = null;
+    this.shop = null;
+    this.event = null;
+    this.eventResult = null;
+    this.forging = false;
+    this.removing = false;
 
-function newRun() {
-  G.run = createRun(seed + Math.floor(Math.random() * 100000), G.ascension);
-  G.combat = null; G.overlay = null; G.message = "";
-  G.screen = "map";
-  tollBellSound();
-  startDrone(1);
-  render();
-}
-
-function travel(nodeId) {
-  const run = G.run;
-  const node = nodeById(run.map, nodeId);
-  if (!node) return;
-  node.visited = true;
-  run.nodeId = nodeId;
-  run.stats.floors += 1;
-  G.message = "";
-  clickSound();
-  if (["combat", "elite", "boss"].includes(node.type)) {
-    G.combat = startCombat(run, node.type);
-    G.screen = "combat";
-  } else if (node.type === "shop") {
-    G.shop = stockShop(run); G.screen = "shop";
-  } else if (node.type === "event") {
-    G.event = pick(run.rng, EVENTS); G.eventResult = null; G.screen = "event";
-  } else if (node.type === "rest") {
-    G.restMode = null; G.screen = "rest";
-  } else if (node.type === "treasure") {
-    const t = treasureRewards(run);
-    if (t.relic) grantRelic(run, t.relic.name);
-    G.message = `A toll chest, unguarded: +🪙 ${t.gold} gold${t.relic ? ` and the relic ${t.relic.icon} ${t.relic.name} (${t.relic.desc})` : ""}.`;
-    coinSound();
-    G.screen = "treasure";
+    attachMouse(canvas, this);
+    attachKeyboard(this);
+    this.lastTime = performance.now();
+    this.frames = 0;
+    requestAnimationFrame((t) => this.frame(t));
   }
-  render();
-}
 
-function afterCombat() {
-  const run = G.run;
-  if (run.hp <= 0) {
-    G.won = false; G.screen = "defeat";
-    recordRun(scoreBreakdown(run).total, false);
-    defeatSound();
-    render();
-    return;
+  // ---- helpers used by engine modules ----
+  log(line) {
+    if (this.combat) {
+      this.combat.log.push(line);
+      if (this.combat.log.length > 30) this.combat.log.shift();
+    }
   }
-  const wasBoss = G.combat.nodeType === "boss";
-  G.rewards = combatRewards(run, G.combat);
-  if (G.rewards.relic) grantRelic(run, G.rewards.relic.name);
-  G.pendingBoss = wasBoss;
-  G.screen = "draft";
-  coinSound();
-  render();
-}
 
-function leaveDraft() {
-  const run = G.run;
-  G.combat = null;
-  if (G.pendingBoss) {
-    G.pendingBoss = false;
-    if (run.act >= 4) {
-      G.won = true; G.screen = "victory";
-      recordRun(scoreBreakdown(run).total, true);
-      victorySound();
-      render();
+  callout(text) {
+    if (this.combat) {
+      this.combat.callout = text;
+      this.combat.calloutUntil = performance.now() + 2200;
+    }
+  }
+
+  addFloater(enemy, text, color) {
+    if (enemy) {
+      const idx = this.combat.enemies.indexOf(enemy);
+      const pos = enemyPositions(this.combat.enemies.length, W)[idx] || { x: 900, y: 300 };
+      this.floaters.add(pos.x, pos.y - 90, text, color);
+      this.particles.burst(pos.x, pos.y - 30, color, 14);
+    } else {
+      this.floaters.add(HERO_POS.x, HERO_POS.y - 120, text, color);
+    }
+  }
+
+  afterAction() {
+    if (!this.combat || this.combat.over) return;
+    if (this.run.hp <= 0) {
+      this.combat.over = true;
+      this.finishRun(false);
       return;
     }
-    startAct(run, run.act + 1);
-    run.hp = Math.min(run.maxHp, run.hp + Math.round(run.maxHp * 0.4));
-    startDrone(run.act);
-    tollBellSound();
+    if (this.combat.enemies.every((e) => e.hp <= 0)) {
+      this.combat.over = true;
+      this.combat.won = true;
+      this.reward = combatRewards(this);
+      if (this.reward.relicId) gainRelic(this.run, this.reward.relicId);
+      draftSound(this.audio);
+      coinSound(this.audio);
+      this.screen = "draft";
+    }
   }
-  G.screen = "map";
-  render();
-}
 
-function doPlayCard(index) {
-  if (G.screen !== "combat" || !G.combat || G.combat.over) return;
-  const before = G.combat.enemies.map((e) => e.hp);
-  const result = playCard(G.run, G.combat, index);
-  if (!result) return;
-  playCardSound(result.card.def.suit, G.combat.chain.count);
-  if (result.chain.tollPaid > 0) chainBreakSound(result.chain.tollPaid);
-  const dealt = before.reduce((s, hp, i) => s + Math.max(0, hp - G.combat.enemies[i].hp), 0);
-  if (dealt > 0) hitSound(dealt);
-  if (result.card.def.block > 0) blockSound();
-  if (G.combat.enemies.some((e, i) => before[i] > 0 && e.hp <= 0)) killSound();
-  G.shake = shakeClass(dealt);
-  render();
-  if (G.combat.over) setTimeout(afterCombat, 650);
-}
+  finishRun(won) {
+    this.run.won = won;
+    this.run.finished = true;
+    this.screen = "victory";
+    if (won) victorySound(this.audio);
+    else deathSound(this.audio);
+    if (!this.recorded && !this.shotMode) {
+      this.recorded = true;
+      this.best = recordRun(this.best, liveScore(this.run), won, this.run.ascension);
+    }
+  }
 
-function doEndTurn() {
-  if (G.screen !== "combat" || !G.combat || G.combat.over) return;
-  const hpBefore = G.run.hp;
-  const outcome = endPlayerTurn(G.run, G.combat);
-  endTurnSound();
-  if (G.run.hp < hpBefore) { hurtSound(hpBefore - G.run.hp); G.shake = shakeClass(hpBefore - G.run.hp); }
-  render();
-  if (outcome !== "continue") setTimeout(afterCombat, 650);
-}
+  startNewRun() {
+    this.seed = Math.floor(Math.random() * 1e9);
+    this.run = newRun(this.seed, this.ascension);
+    this.combat = null;
+    this.reward = null;
+    this.overlay = null;
+    this.recorded = false;
+    this.screen = "map";
+    this.drone.setAct(1);
+    travelSound(this.audio);
+  }
 
-function handleAction(action, data) {
-  const run = G.run;
-  switch (action) {
-    case "new-run": newRun(); break;
-    case "asc-up": G.ascension = Math.min(10, G.ascension + 1); clickSound(); render(); break;
-    case "asc-down": G.ascension = Math.max(0, G.ascension - 1); clickSound(); render(); break;
-    case "travel": travel(data.id); break;
-    case "play-card": doPlayCard(Number(data.i)); break;
-    case "target": if (G.combat) { retarget(G.combat, Number(data.i)); clickSound(); render(); } break;
-    case "end-turn": doEndTurn(); break;
-    case "spend-toll":
-      if (G.combat && spendToll(G.combat)) {
-        drawCards(run, G.combat, G.combat.pendingDraw); G.combat.pendingDraw = 0;
-        G.combat.callout = "TOLL SPENT: +1 ⚡, DRAW 1";
-        tollBellSound(); render();
+  openRoom(node) {
+    this.forging = false;
+    this.removing = false;
+    this.eventResult = null;
+    if (node.kind === "combat" || node.kind === "elite" || node.kind === "boss") {
+      this.combat = startCombat(this.run, node.kind);
+      this.screen = "combat";
+      if (node.kind === "boss") tollBell(this.audio);
+    } else if (node.kind === "rest") {
+      this.screen = "rest";
+    } else if (node.kind === "shop") {
+      this.shop = rollShop(this.run);
+      this.screen = "shop";
+    } else if (node.kind === "event") {
+      this.event = rollEvent(this.run);
+      this.screen = "event";
+    } else if (node.kind === "treasure") {
+      const relicId = unownedRelic(this.run, ["common", "uncommon", "rare"]);
+      if (relicId) gainRelic(this.run, relicId);
+      this.reward = {
+        gold: 0, healed: 0, relicId, potionId: null,
+        offers: draftOffers(this.run.rng, "elite"), kind: "treasure",
+      };
+      this.screen = "draft";
+    }
+    this.drone.setAct(this.run.act);
+  }
+
+  afterDraft() {
+    const kind = this.reward ? this.reward.kind : "combat";
+    this.reward = null;
+    this.combat = null;
+    if (kind === "boss") {
+      if (this.run.act >= 4) {
+        this.finishRun(true);
+        return;
       }
-      break;
-    case "potion":
-      if (G.combat && drinkPotion(run, G.combat, Number(data.i))) {
-        coinSound(); render();
-        if (G.combat.over) setTimeout(afterCombat, 650);
+      advanceAct(this.run);
+      this.drone.setAct(this.run.act);
+    }
+    this.screen = "map";
+  }
+
+  // ---- input dispatch ----
+  dispatch(action, data = null) {
+    this.audio.wake();
+    if (this.overlay) {
+      if (action === "close-overlay" || action === "toggle-deck" ||
+          action === "toggle-map" || action === "toggle-help") {
+        this.overlay = null;
+        uiClick(this.audio);
       }
-      break;
-    case "draft-pick": {
-      const def = G.rewards.draft[Number(data.i)];
-      run.deck.push(cardInstance(def.name));
-      clickSound(); leaveDraft();
-      break;
+      return;
     }
-    case "draft-skip": leaveDraft(); break;
-    case "buy-card": G.message = buyCard(run, G.shop, Number(data.i)) ?? "Not enough gold."; coinSound(); render(); break;
-    case "buy-relic": G.message = buyRelic(run, G.shop) ?? "Not enough gold."; coinSound(); render(); break;
-    case "buy-potion": G.message = buyPotion(run, G.shop, Number(data.i)) ?? "Not enough gold."; coinSound(); render(); break;
-    case "shop-remove-mode": G.overlay = "remove"; G.screen = "shop"; renderRemovePicker(); break;
-    case "remove-pick": G.message = removeCardAt(run, G.shop, Number(data.i)) ?? "Not enough gold."; G.overlay = null; render(); break;
-    case "event-choice": {
-      const code = G.event[Number(data.i) === 0 ? 3 : 5];
-      G.eventResult = resolveEvent(run, code);
-      if (run.hp <= 0) { G.won = false; G.screen = "defeat"; }
-      coinSound(); render();
-      break;
+    switch (action) {
+      case "new-run": this.startNewRun(); break;
+      case "toggle-help": this.overlay = "help"; uiClick(this.audio); break;
+      case "toggle-deck": if (this.screen !== "title") this.overlay = "deck"; break;
+      case "toggle-map": if (this.screen === "combat") this.overlay = "map"; break;
+      case "close-overlay": break;
+      case "ascension-up": this.ascension = Math.min(10, this.best.ascensionUnlocked, this.ascension + 1); uiClick(this.audio); break;
+      case "ascension-down": this.ascension = Math.max(0, this.ascension - 1); uiClick(this.audio); break;
+      case "travel": {
+        if (this.screen !== "map") break;
+        const node = travelTo(this.run, data);
+        if (node) { travelSound(this.audio); this.openRoom(node); }
+        break;
+      }
+      case "play-card": if (this.screen === "combat") playCardAt(this, data); break;
+      case "play-card-index":
+        if (this.screen === "combat") playCardAt(this, data);
+        else if (this.screen === "draft" && data < 3) this.dispatch("draft-pick", data);
+        else if (this.screen === "event" && data < 2) this.dispatch("event-choice", data === 0 ? "a" : "b");
+        break;
+      case "target-enemy": {
+        if (this.screen !== "combat") break;
+        const hand = this.combat.piles.hand;
+        const idx = hand.findIndex((id) => {
+          const card = cardById(id);
+          return this.combat.energy >= card.cost && (card.dmg || card.burn || card.poison || card.weak || card.vuln) && !card.all;
+        });
+        if (idx >= 0) playCardAt(this, idx, data);
+        break;
+      }
+      case "end-turn": if (this.screen === "combat") endTurn(this); break;
+      case "spend-toll": if (this.screen === "combat") spendToll(this); break;
+      case "drink-potion": if (this.screen === "combat") drinkPotion(this, data); break;
+      case "draft-pick": {
+        if (this.screen !== "draft") break;
+        const cardId = this.reward.offers[data];
+        if (cardId) {
+          this.run.deck.push(cardId);
+          draftSound(this.audio);
+        }
+        this.afterDraft();
+        break;
+      }
+      case "draft-skip": if (this.screen === "draft") this.afterDraft(); break;
+      case "rest-mend": applyRest(this); uiClick(this.audio); this.screen = "map"; break;
+      case "rest-forge-open": this.forging = true; uiClick(this.audio); break;
+      case "rest-forge-close": this.forging = false; break;
+      case "rest-forge-pick": forgeRemove(this, data); this.forging = false; this.screen = "map"; break;
+      case "event-choice": {
+        if (this.screen !== "event" || this.eventResult) break;
+        const choice = data === "a" ? this.event.a : this.event.b;
+        this.eventResult = applyEventChoice(this, choice);
+        coinSound(this.audio);
+        if (this.run.hp <= 0) this.finishRun(false);
+        break;
+      }
+      case "shop-card": {
+        const item = this.shop.cards[data];
+        if (item && !item.sold && this.run.gold >= item.price) {
+          this.run.gold -= item.price;
+          item.sold = true;
+          this.run.deck.push(item.cardId);
+          coinSound(this.audio);
+        }
+        break;
+      }
+      case "shop-relic": {
+        const item = this.shop.relics[data];
+        if (item && !item.sold && this.run.gold >= item.price) {
+          this.run.gold -= item.price;
+          item.sold = true;
+          gainRelic(this.run, item.relicId);
+          coinSound(this.audio);
+        }
+        break;
+      }
+      case "shop-potion": {
+        const item = this.shop.potions[data];
+        if (item && !item.sold && this.run.gold >= item.price && gainPotion(this.run, item.potionId)) {
+          this.run.gold -= item.price;
+          item.sold = true;
+          coinSound(this.audio);
+        }
+        break;
+      }
+      case "shop-remove-open": this.removing = true; break;
+      case "shop-remove-close": this.removing = false; break;
+      case "shop-remove-pick": {
+        if (this.run.gold >= this.shop.removalPrice) {
+          this.run.gold -= this.shop.removalPrice;
+          this.run.removals += 1;
+          forgeRemove(this, data);
+          this.shop = rollShop(this.run);
+          coinSound(this.audio);
+        }
+        this.removing = false;
+        break;
+      }
+      case "leave-room": this.screen = "map"; travelSound(this.audio); break;
+      case "confirm":
+        if (this.screen === "title" || this.screen === "victory") this.startNewRun();
+        else if (this.screen === "combat") endTurn(this);
+        break;
+      default: break;
     }
-    case "rest-mend": G.message = doRest(run); G.screen = "map"; render(); break;
-    case "rest-forge": G.restMode = "forge"; render(); break;
-    case "rest-back": G.restMode = null; render(); break;
-    case "forge-pick": G.message = doForge(run, Number(data.i)); G.restMode = null; G.screen = "map"; render(); break;
-    case "rest-study": G.message = doStudy(run); G.screen = "map"; render(); break;
-    case "leave-node": G.screen = "map"; G.message = ""; render(); break;
-    case "toggle-deck": G.overlay = G.overlay === "deck" ? null : "deck"; render(); break;
-    case "toggle-map": G.overlay = G.overlay === "map" ? null : "map"; render(); break;
-    case "toggle-mute": setMuted(!isMuted()); render(); break;
-    case "close-overlay": G.overlay = null; render(); break;
-    default: break;
+  }
+
+  // ---- render loop ----
+  frame(now) {
+    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    this.lastTime = now;
+    const time = now / 1000;
+    const ctx = this.ctx;
+
+    if (this.combat) {
+      this.combat.shake = decayShake(this.combat.shake, dt);
+      for (const e of this.combat.enemies) e.flash = Math.max(0, e.flash - dt * 4);
+    }
+    this.heroFlash = Math.max(0, this.heroFlash - dt);
+    this.floaters.update(dt);
+    this.particles.update(dt);
+
+    this.hits.clear();
+    ctx.save();
+    if (this.combat && this.combat.shake > 0) {
+      const off = shakeOffset(this.combat.shake, time);
+      ctx.translate(off.x, off.y);
+    }
+
+    if (this.screen === "title") drawTitleScreen(this, ctx, W, H, time);
+    else if (this.screen === "map") drawMap(this, ctx, W, H, time);
+    else if (this.screen === "combat") drawCombat(this, ctx, W, H, time);
+    else if (this.screen === "draft") drawDraft(this, ctx, W, H, time);
+    else if (this.screen === "rest") drawRest(this, ctx, W, H, time);
+    else if (this.screen === "event") drawEvent(this, ctx, W, H, time);
+    else if (this.screen === "shop") drawShop(this, ctx, W, H, time);
+    else if (this.screen === "victory") drawVictory(this, ctx, W, H, time);
+
+    this.particles.draw(ctx);
+    this.floaters.draw(ctx);
+    ctx.restore();
+
+    if (this.screen !== "title") {
+      drawHudBar(this, ctx, W);
+      drawRelicBar(this, ctx, W);
+    }
+    if (this.overlay === "deck") drawDeckOverlay(this, ctx, W, H);
+    else if (this.overlay === "map") drawMap(this, ctx, W, H, time, true);
+    else if (this.overlay === "help") drawHelpOverlay(this, ctx, W, H);
+    drawFooterStrip(ctx, W, H);
+
+    this.frames += 1;
+    if (this.frames === 12) window.__shotReady = true;
+    requestAnimationFrame((t) => this.frame(t));
   }
 }
 
-function renderRemovePicker() {
-  const run = G.run;
-  root.innerHTML = `${hudBarHtml(run, null, { muted: isMuted() })}
-    <main class="screen"><section class="deck-screen">
-    <h2>🔥 BURN A CARD — 🪙 ${G.shop.removalPrice}</h2>
-    <p class="screen-sub">Pick one of ${run.deck.length} cards to remove forever. You carry 🪙 ${run.gold}.</p>
-    <div class="deck-grid">${run.deck.map((card, i) =>
-      `<div data-action="remove-pick" data-i="${i}">${cardHtmlSafe(card)}</div>`).join("")}</div>
-    <button class="skip-btn" data-action="close-overlay">Cancel</button></section></main>${footerStripHtml()}`;
-}
-function cardHtmlSafe(card) { return cardHtml(card, { cls: "small-card" }); }
-
-bindMouse(root, handleAction);
-bindKeyboard((action) => {
-  if (action.type === "number") {
-    if (G.screen === "combat") doPlayCard(action.index);
-    else if (G.screen === "draft" && action.index < 3) handleAction("draft-pick", { i: action.index });
-    else if (G.screen === "event" && action.index < 2) handleAction("event-choice", { i: action.index });
-    else if (G.screen === "rest" && !G.restMode) {
-      handleAction(["rest-mend", "rest-forge", "rest-study"][action.index] ?? "", {});
-    }
-  } else if (action.type.startsWith("potion-")) {
-    handleAction("potion", { i: Number(action.type.slice(7)) });
-  } else if (action.type === "confirm") {
-    if (G.screen === "title") newRun();
-  } else {
-    handleAction(action.type, {});
-  }
-});
-
-render();
-window.__emberledger = { get state() { return G; }, playCard: doPlayCard, endTurn: doEndTurn, travel, newRun };
+const canvas = document.getElementById("stage");
+window.__emberledger = new Emberledger(canvas);

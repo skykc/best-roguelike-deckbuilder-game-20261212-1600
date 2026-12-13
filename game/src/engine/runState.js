@@ -1,38 +1,69 @@
-// One run down the Cinder Causeway: deck, relics, gold, map, and the ledger stats.
-import { makeRng, pick } from "../core/rng.js";
+// Run state: one keeper, one deck, four acts of branching rooms. Everything
+// the HUD prints — HP, gold, deck size, relics, potions, score — lives here.
+import { makeRng } from "../core/rng.js";
 import { HERO } from "../data/hero.js";
-import { starterDeckNames, CARD_BY_NAME } from "../data/cards/allCards.js";
-import { ACTS } from "../data/acts.js";
-import { generateMap } from "./mapGen.js";
+import { STARTING_DECK_IDS } from "../data/cards/starterCards.js";
+import { ascensionMods } from "../data/ascensions.js";
+import { generateActMap } from "./mapGen.js";
+import { relicTotals } from "./relicHooks.js";
 
-export function cardInstance(name, up = false) { return { name, up, def: CARD_BY_NAME.get(name) }; }
-export function createRun(seed, ascension = 0) {
+export function newRun(seed, ascension = 0) {
   const rng = makeRng(seed);
+  const mods = ascensionMods(ascension);
+  const maxHp = HERO.maxHp - mods.hpPenalty;
   const run = {
-    seed, rng, ascension,
-    act: 1, hp: HERO.maxHp, maxHp: HERO.maxHp,
-    gold: ascension >= 6 ? 60 : HERO.startGold,
-    deck: starterDeckNames().map((n) => cardInstance(n)),
-    relics: ["Copper Toll Token"],
-    potions: ["Ember Draught", "Salt Tonic"],
-    removals: 0, nodeId: null, map: null, bossName: null,
-    pendingToll: 0, pendingSapAll: 0, pendingChain: 0,
-    stats: { floors: 0, kills: 0, elites: 0, bosses: 0, turns: 0, cardsPlayed: 0, chainsBroken: 0, maxChain: 0, goldEarned: 0 },
-    log: [],
+    seed,
+    rng,
+    ascension,
+    mods,
+    act: 1,
+    floorsTotal: 0,
+    hp: maxHp,
+    maxHp,
+    gold: HERO.startGold - mods.goldPenalty,
+    deck: [...STARTING_DECK_IDS],
+    relics: [],
+    potions: ["ember-draught", null, null],
+    map: null,
+    currentNodeId: null,
+    removals: 0,
+    stats: { kills: 0, elites: 0, bosses: 0, bestChain: 0, tollPaid: 0, cardsPlayed: 0 },
+    finished: false,
+    won: false,
   };
-  startAct(run, 1);
+  run.map = generateActMap(rng, 1, mods);
   return run;
 }
-export function startAct(run, act) {
-  run.act = act;
-  run.nodeId = null;
-  run.map = generateMap(run.rng, ACTS[act - 1].rows);
+
+export function advanceAct(run) {
+  run.act += 1;
+  run.currentNodeId = null;
+  run.map = generateActMap(run.rng, run.act, run.mods);
+  // A breather between acts: heal 30% of max HP.
+  run.hp = Math.min(run.maxHp, run.hp + Math.round(run.maxHp * 0.3));
 }
-export function potionSlots(run, relicStatFn) {
-  return HERO.potionSlots + relicStatFn(run, "potionSlot") - (run.ascension >= 8 ? 1 : 0);
+
+export function gainRelic(run, relicId) {
+  if (run.relics.includes(relicId)) return false;
+  run.relics.push(relicId);
+  const totals = relicTotals(run.relics);
+  const targetMax = HERO.maxHp - run.mods.hpPenalty + totals.maxHp;
+  if (targetMax > run.maxHp) {
+    run.hp += targetMax - run.maxHp;
+    run.maxHp = targetMax;
+  }
+  return true;
 }
-export function addGold(run, amount) {
-  run.gold += amount;
-  if (amount > 0) run.stats.goldEarned += amount;
+
+export function gainPotion(run, potionId) {
+  const slot = run.potions.indexOf(null);
+  if (slot === -1) return false;
+  run.potions[slot] = potionId;
+  return true;
 }
-export { pick };
+
+export function heal(run, amount) {
+  const before = run.hp;
+  run.hp = Math.min(run.maxHp, run.hp + amount);
+  return run.hp - before;
+}

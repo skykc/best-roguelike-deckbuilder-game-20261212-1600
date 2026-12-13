@@ -1,17 +1,19 @@
-// Interface sounds: clicks, coins, the toll bell itself.
-import { tone } from "./audioEngine.js";
+// UI sounds: clicks, travel steps, coin, and the toll bell itself.
+export function uiClick(engine) {
+  engine.tone(840, 0.06, "triangle", 0.22);
+}
 
-export function clickSound() { tone(740, 0.05, "triangle", 0.04); }
-export function coinSound() { tone(1318, 0.07, "square", 0.03); setTimeout(() => tone(1760, 0.12, "square", 0.03), 60); }
-export function tollBellSound() {
-  tone(1046, 0.5, "sine", 0.09);
-  tone(1568, 0.38, "sine", 0.045);
-  tone(2093, 0.24, "sine", 0.02);
+export function travelSound(engine) {
+  engine.noise(0.2, 0.18, 900);
+  engine.tone(330, 0.2, "sine", 0.2, 440);
 }
-export function victorySound() {
-  [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.32, "triangle", 0.08), i * 150));
+
+export function coinSound(engine) {
+  engine.tone(1320, 0.09, "square", 0.14);
+  setTimeout(() => engine.tone(1760, 0.16, "square", 0.14), 70);
 }
-export function defeatSound() {
-  [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone(f, 0.4, "triangle", 0.07), i * 190));
+
+export function tollBell(engine) {
+  engine.tone(587, 0.6, "sine", 0.4);
+  engine.tone(880, 0.45, "sine", 0.18);
 }
-export function endTurnSound() { tone(440, 0.1, "triangle", 0.05, 330); }

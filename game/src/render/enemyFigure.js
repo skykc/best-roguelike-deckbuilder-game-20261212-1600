@@ -1,30 +1,181 @@
-// Procedural enemy figures: one silhouette per archetype, palette per act.
-const PALETTES = [
-  ["#ff9a3c", "#7a2d08", "#ffd9a8"],
-  ["#7fe7dc", "#14555c", "#d8fff8"],
-  ["#5fe8a8", "#145c38", "#d2ffe6"],
-  ["#c99aff", "#47206e", "#ecd9ff"],
-];
-function eyes(x, y, gap, color) {
-  return `<circle cx="${x - gap}" cy="${y}" r="4.5" fill="${color}"/><circle cx="${x + gap}" cy="${y}" r="4.5" fill="${color}"/>`;
-}
-const SHAPES = {
-  hound: (a, d, l) => `<ellipse cx="70" cy="78" rx="46" ry="26" fill="${d}"/><path d="M104 62 L140 74 L106 88 Z" fill="${d}"/><path d="M30 66 Q4 44 14 26 Q34 40 40 60Z" fill="${a}"/><rect x="44" y="96" width="10" height="34" fill="${d}"/><rect x="88" y="96" width="10" height="34" fill="${d}"/><path d="M96 52 L108 30 L116 56Z" fill="${a}"/>${eyes(118, 70, 7, l)}`,
-  imp: (a, d, l) => `<ellipse cx="75" cy="86" rx="34" ry="40" fill="${d}"/><circle cx="75" cy="40" r="26" fill="${d}"/><path d="M52 26 L38 2 L64 16Z M98 26 L112 2 L86 16Z" fill="${a}"/><path d="M44 84 Q14 96 20 122 M106 84 Q136 96 130 122" stroke="${a}" stroke-width="9" fill="none" stroke-linecap="round"/>${eyes(75, 40, 10, l)}<path d="M62 54 Q75 64 88 54" stroke="${l}" stroke-width="3" fill="none"/>`,
-  rogue: (a, d, l) => `<path d="M75 8 L104 52 L96 132 L54 132 L46 52Z" fill="${d}"/><circle cx="75" cy="44" r="20" fill="#1a1226"/><path d="M46 52 Q75 30 104 52 L96 40 Q75 24 54 40Z" fill="${a}"/><path d="M100 84 L138 66 L104 100Z" fill="${l}"/>${eyes(75, 44, 8, a)}`,
-  widow: (a, d, l) => `<ellipse cx="75" cy="92" rx="36" ry="34" fill="${d}"/><circle cx="75" cy="52" r="22" fill="${d}"/><path d="M44 84 L8 58 M44 100 L6 104 M48 114 L18 140 M106 84 L142 58 M106 100 L144 104 M102 114 L132 140" stroke="${a}" stroke-width="7" stroke-linecap="round"/>${eyes(75, 50, 9, l)}<circle cx="75" cy="92" r="10" fill="${a}"/>`,
-  golem: (a, d, l) => `<rect x="38" y="44" width="74" height="76" rx="14" fill="${d}"/><rect x="52" y="12" width="46" height="40" rx="10" fill="${d}"/><rect x="8" y="52" width="26" height="62" rx="12" fill="${d}"/><rect x="116" y="52" width="26" height="62" rx="12" fill="${d}"/><path d="M50 70 L100 70 M60 96 L92 96" stroke="${a}" stroke-width="5"/>${eyes(75, 32, 12, a)}<circle cx="75" cy="84" r="11" fill="${a}"/>`,
-  moth: (a, d, l) => `<ellipse cx="36" cy="62" rx="36" ry="20" fill="${a}" opacity=".75" transform="rotate(-24 36 62)"/><ellipse cx="114" cy="62" rx="36" ry="20" fill="${a}" opacity=".75" transform="rotate(24 114 62)"/><ellipse cx="75" cy="88" rx="18" ry="42" fill="${d}"/><circle cx="75" cy="42" r="16" fill="${d}"/><path d="M64 30 Q48 6 34 10 M86 30 Q102 6 116 10" stroke="${l}" stroke-width="4" fill="none"/>${eyes(75, 42, 7, l)}`,
-  brute: (a, d, l) => `<path d="M38 132 L46 58 Q75 34 104 58 L112 132Z" fill="${d}"/><circle cx="75" cy="38" r="24" fill="${d}"/><path d="M30 66 Q6 92 18 124 M120 66 Q144 92 132 124" stroke="${d}" stroke-width="17" fill="none" stroke-linecap="round"/><rect x="52" y="74" width="46" height="12" fill="${a}"/>${eyes(75, 38, 10, l)}<path d="M60 54 L90 54" stroke="${l}" stroke-width="4"/>`,
-  serpent: (a, d, l) => `<path d="M30 132 Q30 92 72 92 Q118 92 112 56 Q108 28 132 22" stroke="${d}" stroke-width="26" fill="none" stroke-linecap="round"/><path d="M118 8 L148 24 L120 40Z" fill="${d}"/><path d="M140 26 L158 20 M140 30 L156 34" stroke="${a}" stroke-width="4"/>${eyes(128, 22, 6, l)}<path d="M44 118 Q72 104 100 116" stroke="${a}" stroke-width="5" fill="none"/>`,
-  ghost: (a, d, l) => `<path d="M40 132 L40 62 Q40 18 75 18 Q110 18 110 62 L110 132 L94 116 L78 132 L62 116 L48 132Z" fill="${d}" opacity=".92"/><path d="M40 62 Q75 44 110 62" stroke="${a}" stroke-width="5" fill="none"/>${eyes(75, 58, 13, l)}<ellipse cx="75" cy="84" rx="9" ry="14" fill="#0b0614"/>`,
-  crab: (a, d, l) => `<ellipse cx="75" cy="92" rx="48" ry="30" fill="${d}"/><circle cx="24" cy="56" r="22" fill="${a}"/><circle cx="126" cy="56" r="22" fill="${a}"/><path d="M36 116 L16 140 M56 122 L44 144 M96 122 L108 144 M114 116 L134 140" stroke="${d}" stroke-width="8" stroke-linecap="round"/><path d="M62 66 L58 44 M88 66 L92 44" stroke="${d}" stroke-width="6"/>${eyes(75, 40, 17, l)}`,
-  hag: (a, d, l) => `<path d="M44 140 L58 62 L92 62 L106 140Z" fill="${d}"/><circle cx="75" cy="44" r="22" fill="#c8a888"/><path d="M48 40 Q75 4 104 36 L118 30 Q92 0 52 22Z" fill="${a}"/><path d="M104 78 L136 132" stroke="${l}" stroke-width="6" stroke-linecap="round"/><circle cx="104" cy="74" r="8" fill="${a}"/>${eyes(75, 44, 8, "#241408")}`,
-  knight: (a, d, l) => `<path d="M48 140 L54 64 L96 64 L102 140Z" fill="${d}"/><path d="M54 64 L58 22 Q75 8 92 22 L96 64Z" fill="${d}"/><rect x="62" y="36" width="26" height="7" fill="${a}"/><path d="M102 70 L140 34 L146 44 L112 88Z" fill="${l}"/><path d="M40 76 L18 92 L26 128 L46 116Z" fill="${a}"/>${eyes(75, 40, 8, l)}`,
-  idol: (a, d, l) => `<rect x="42" y="26" width="66" height="104" rx="10" fill="${d}"/><path d="M42 52 L108 52 M42 104 L108 104" stroke="${a}" stroke-width="5"/><circle cx="75" cy="78" r="17" fill="none" stroke="${a}" stroke-width="6"/><circle cx="75" cy="78" r="6" fill="${l}"/>${eyes(75, 40, 14, a)}<path d="M58 118 L92 118" stroke="${l}" stroke-width="4"/>`,
+// Enemy figures: one parametric silhouette per shape family, tinted by the
+// foe's hue, with glowing eyes and a hurt flash. Bosses draw at double size.
+const SHAPE_BODY = {
+  imp: "small", rat: "small", moth: "winged", wasp: "winged", swarm: "winged",
+  hound: "beast", eel: "serpent", serpent: "serpent", leech: "serpent", spider: "beast", crab: "beast",
+  wraith: "ghost", revenant: "ghost", twin: "ghost",
+  brute: "hulking", golem: "hulking", leviathan: "hulking", bell: "hulking", tome: "hulking", cathedral: "hulking",
+  knight: "armored", sentry: "armored", warden: "armored", collector: "armored",
+  dragon: "dragon", seraph: "winged", pope: "robed", priest: "robed", witch: "robed",
+  auditor: "robed", piper: "robed", mother: "robed", queen: "robed", sovereign: "robed",
+  god: "robed", firstkeeper: "robed",
 };
-export function enemyFigureSvg(enemy, size = 150) {
-  const [a, d, l] = PALETTES[(enemy.act - 1) % 4];
-  const shape = SHAPES[enemy.arch] ?? SHAPES.ghost;
-  return `<svg class="enemy-svg" width="${size}" height="${size}" viewBox="0 0 150 150" aria-label="${enemy.name}">${shape(a, d, l)}</svg>`;
+
+export function drawEnemy(ctx, enemy, x, y, scale = 1, time = 0) {
+  const body = SHAPE_BODY[enemy.shape] || "robed";
+  const bob = Math.sin(time * 1.7 + enemy.hue) * 5;
+  const flash = enemy.flash > 0;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.beginPath();
+  ctx.ellipse(0, 112, 66, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const main = flash ? "#ffffff" : `hsl(${enemy.hue}, 52%, 40%)`;
+  const dark = flash ? "#ffd9d0" : `hsl(${enemy.hue}, 58%, 22%)`;
+  const glow = `hsl(${enemy.hue}, 95%, 68%)`;
+
+  if (body === "winged") drawWings(ctx, dark, glow, time);
+  if (body === "dragon") drawWings(ctx, dark, glow, time, 1.5);
+
+  ctx.fillStyle = main;
+  ctx.strokeStyle = glow;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  if (body === "small") {
+    ctx.ellipse(0, 30, 44, 58, 0, 0, Math.PI * 2);
+  } else if (body === "beast") {
+    ctx.ellipse(0, 52, 74, 44, 0, 0, Math.PI * 2);
+  } else if (body === "serpent") {
+    ctx.moveTo(-52, 110);
+    ctx.quadraticCurveTo(-70, 20, -18, -6);
+    ctx.quadraticCurveTo(30, -30, 22, -78);
+    ctx.quadraticCurveTo(52, -96, 58, -70);
+    ctx.quadraticCurveTo(40, -28, 34, 30);
+    ctx.quadraticCurveTo(40, 84, 58, 110);
+    ctx.closePath();
+  } else if (body === "ghost") {
+    ctx.moveTo(-48, 110);
+    ctx.quadraticCurveTo(-56, -40, 0, -84);
+    ctx.quadraticCurveTo(56, -40, 48, 110);
+    for (let i = 0; i < 4; i++) {
+      ctx.quadraticCurveTo(36 - i * 24, 88, 24 - i * 24, 110);
+    }
+    ctx.closePath();
+  } else if (body === "hulking") {
+    ctx.moveTo(-72, 112);
+    ctx.quadraticCurveTo(-84, -30, -34, -78);
+    ctx.lineTo(34, -78);
+    ctx.quadraticCurveTo(84, -30, 72, 112);
+    ctx.closePath();
+  } else if (body === "armored") {
+    ctx.moveTo(-46, 112);
+    ctx.lineTo(-52, -20);
+    ctx.quadraticCurveTo(-40, -84, 0, -88);
+    ctx.quadraticCurveTo(40, -84, 52, -20);
+    ctx.lineTo(46, 112);
+    ctx.closePath();
+  } else if (body === "dragon") {
+    ctx.ellipse(0, 36, 66, 72, 0, 0, Math.PI * 2);
+  } else {
+    // robed
+    ctx.moveTo(0, -96);
+    ctx.quadraticCurveTo(60, -66, 54, 24);
+    ctx.quadraticCurveTo(50, 84, 70, 112);
+    ctx.lineTo(-70, 112);
+    ctx.quadraticCurveTo(-50, 84, -54, 24);
+    ctx.quadraticCurveTo(-60, -66, 0, -96);
+    ctx.closePath();
+  }
+  ctx.fill();
+  ctx.stroke();
+
+  // Chest panel and trim so the silhouette reads as a dressed foe, not a blob.
+  if (body === "robed" || body === "armored" || body === "hulking") {
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.moveTo(0, -34);
+    ctx.quadraticCurveTo(34, -6, 28, 66);
+    ctx.quadraticCurveTo(16, 96, 0, 108);
+    ctx.quadraticCurveTo(-16, 96, -28, 66);
+    ctx.quadraticCurveTo(-34, -6, 0, -34);
+    ctx.fill();
+    ctx.strokeStyle = glow;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = glow;
+    ctx.font = "bold 26px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(enemy.boss ? "♛" : enemy.elite ? "☠" : "✚", 0, 30);
+  }
+
+  drawHead(ctx, body, dark, glow, enemy);
+  drawArms(ctx, body, main, glow, time);
+  ctx.restore();
+}
+
+function drawWings(ctx, dark, glow, time, size = 1) {
+  const flap = Math.sin(time * 4) * 14;
+  ctx.fillStyle = dark;
+  ctx.strokeStyle = glow;
+  ctx.lineWidth = 2.5;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 30, -30);
+    ctx.quadraticCurveTo(side * 130 * size, -110 - flap, side * 150 * size, -10 - flap);
+    ctx.quadraticCurveTo(side * 96 * size, -34, side * 44, 30);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+function drawHead(ctx, body, dark, glow, enemy) {
+  const hy = body === "beast" ? 6 : body === "small" ? -34 : -66;
+  const hx = body === "beast" ? -58 : body === "serpent" ? 34 : 0;
+  ctx.fillStyle = dark;
+  ctx.beginPath();
+  ctx.arc(hx, hy, body === "hulking" ? 30 : 26, 0, Math.PI * 2);
+  ctx.fill();
+  // Horns or crown for elites and bosses
+  if (enemy.elite || enemy.boss) {
+    ctx.strokeStyle = "#ffd94d";
+    ctx.lineWidth = 5;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(hx + side * 18, hy - 20);
+      ctx.quadraticCurveTo(hx + side * 40, hy - 52, hx + side * 26, hy - 68);
+      ctx.stroke();
+    }
+  }
+  // Glowing eyes
+  ctx.fillStyle = glow;
+  ctx.shadowColor = glow;
+  ctx.shadowBlur = 12;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(hx + side * 10 - 4, hy - 2, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+  // Maw
+  ctx.strokeStyle = glow;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(hx - 4, hy + 10, 10, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+}
+
+function drawArms(ctx, body, main, glow, time) {
+  if (body === "beast" || body === "serpent" || body === "ghost") return;
+  const sway = Math.sin(time * 2.3) * 6;
+  ctx.strokeStyle = main;
+  ctx.lineWidth = 15;
+  ctx.lineCap = "round";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 44, -16);
+    ctx.quadraticCurveTo(side * 78, 26, side * 70, 66 + sway * side);
+    ctx.stroke();
+  }
+  ctx.fillStyle = glow;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(side * 70, 70 + sway * side, 9, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }

@@ -1,15 +1,14 @@
-// Card sounds: a paper snap per suit, rising with the chain.
-import { tone, noiseBurst } from "./audioEngine.js";
-
-const SUIT_FREQ = { Ember: 330, Salt: 392, Verdigris: 440, Violet: 523, Toll: 659 };
-export function playCardSound(suit, chainCount) {
-  noiseBurst(0.07, 0.05, 2400);
-  tone((SUIT_FREQ[suit] ?? 440) * (1 + Math.min(chainCount, 8) * 0.06), 0.14, "triangle", 0.07);
+// Card sounds per suit: ember crackles, ink drips, salt grinds, glass rings.
+export function cardSound(engine, suit) {
+  if (!engine.ctx) return;
+  if (suit === "ember") { engine.noise(0.18, 0.35, 700); engine.tone(180, 0.2, "sawtooth", 0.18, 90); }
+  else if (suit === "ink") { engine.tone(520, 0.16, "sine", 0.35, 210); }
+  else if (suit === "salt") { engine.noise(0.14, 0.3, 2400); engine.tone(140, 0.14, "triangle", 0.3); }
+  else if (suit === "glass") { engine.tone(1560, 0.3, "sine", 0.3, 2090); engine.tone(2340, 0.22, "sine", 0.15); }
+  else { engine.tone(880, 0.25, "square", 0.16); engine.tone(660, 0.3, "square", 0.12); }
 }
-export function drawSound() { noiseBurst(0.05, 0.03, 3200); }
-export function shuffleSound() { noiseBurst(0.22, 0.05, 1800); }
-export function chainBreakSound(tollPaid) {
-  tone(880, 0.1, "square", 0.04);
-  setTimeout(() => tone(1174, 0.16, "square", 0.045), 70);
-  if (tollPaid >= 4) setTimeout(() => tone(1568, 0.2, "square", 0.04), 150);
+
+export function draftSound(engine) {
+  engine.tone(660, 0.12, "triangle", 0.3);
+  setTimeout(() => engine.tone(990, 0.18, "triangle", 0.3), 90);
 }

@@ -1,22 +1,18 @@
-// Rest sites: mend, forge, or study the ledger — pick one, the road waits.
-import { relicStat } from "./relicHooks.js";
-
+// Rest sites: mend for 30% of max HP, or forge — remove a card from the deck
+// forever. Both numbers printed before you commit.
 export function restHealAmount(run) {
-  const base = Math.round(run.maxHp * 0.38) + relicStat(run, "restHeal");
-  return run.ascension >= 3 ? Math.round(base * 0.75) : base;
+  return Math.round(run.maxHp * 0.3 * run.mods.restMul);
 }
-export function doRest(run) {
-  const amount = Math.min(restHealAmount(run), run.maxHp - run.hp);
-  run.hp += amount;
-  return `Tessa mends by the fire: +${amount} HP (${run.hp}/${run.maxHp}).`;
+
+export function applyRest(game) {
+  const amount = restHealAmount(game.run);
+  const before = game.run.hp;
+  game.run.hp = Math.min(game.run.maxHp, game.run.hp + amount);
+  return game.run.hp - before;
 }
-export function doForge(run, deckIndex) {
-  const card = run.deck[deckIndex];
-  if (!card || card.up) return null;
-  card.up = true;
-  return `Forged ${card.name}+ : +3 damage, +3 Block, forever.`;
-}
-export function doStudy(run) {
-  run.pendingToll += 2;
-  return "Tessa studies the ledger: next fight starts with +2 Toll.";
+
+export function forgeRemove(game, deckIndex) {
+  if (deckIndex < 0 || deckIndex >= game.run.deck.length) return null;
+  const [removed] = game.run.deck.splice(deckIndex, 1);
+  return removed;
 }

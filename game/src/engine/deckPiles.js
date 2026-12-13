@@ -1,29 +1,40 @@
-// Draw, hand, discard and exhaust piles — four counters the HUD never hides.
+// Draw, hand, discard and exhaust piles — all counted on screen at all times.
 import { shuffle } from "../core/rng.js";
 
-export function drawCards(run, combat, n) {
-  let drawn = 0;
-  for (let i = 0; i < n; i++) {
-    if (combat.hand.length >= 10) break;
-    if (combat.drawPile.length === 0) {
-      if (combat.discard.length === 0) break;
-      combat.drawPile = shuffle(run.rng, combat.discard);
-      combat.discard = [];
-      combat.log.push("Discard reshuffled into the draw pile.");
+export function makePiles(rng, deckIds) {
+  return {
+    drawPile: shuffle(rng, deckIds),
+    hand: [],
+    discardPile: [],
+    exhaustPile: [],
+  };
+}
+
+export function drawCards(rng, piles, count) {
+  const drawn = [];
+  for (let i = 0; i < count; i++) {
+    if (piles.drawPile.length === 0) {
+      if (piles.discardPile.length === 0) break;
+      piles.drawPile = shuffle(rng, piles.discardPile);
+      piles.discardPile = [];
     }
-    combat.hand.push(combat.drawPile.pop());
-    drawn++;
+    const id = piles.drawPile.pop();
+    piles.hand.push(id);
+    drawn.push(id);
   }
   return drawn;
 }
-export function discardHand(combat) {
-  const kept = [];
-  for (const card of combat.hand) {
-    if (card.def.extras.includes("retain")) kept.push(card);
-    else combat.discard.push(card);
-  }
-  combat.hand = kept;
+
+export function discardHand(piles) {
+  piles.discardPile.push(...piles.hand);
+  piles.hand = [];
 }
-export function pileCounts(combat) {
-  return { draw: combat.drawPile.length, hand: combat.hand.length, discard: combat.discard.length, exhaust: combat.exhaust.length };
+
+export function pileCounts(piles) {
+  return {
+    draw: piles.drawPile.length,
+    hand: piles.hand.length,
+    discard: piles.discardPile.length,
+    exhaust: piles.exhaustPile.length,
+  };
 }

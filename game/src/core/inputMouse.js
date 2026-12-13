@@ -1,11 +1,27 @@
-// Mouse: one delegated click handler for every data-action in the game.
-export function bindMouse(root, handler) {
-  root.addEventListener("click", (event) => {
-    const el = event.target.closest("[data-action]");
-    if (!el || el.disabled) return;
-    handler(el.dataset.action, el.dataset, event);
+// Mouse input: translates canvas clicks and hover into game actions.
+// Coordinates are scaled from CSS pixels to the 1280×800 logical stage.
+export function attachMouse(canvas, game) {
+  function toStage(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * canvas.width,
+      y: ((event.clientY - rect.top) / rect.height) * canvas.height,
+    };
+  }
+
+  canvas.addEventListener("mousemove", (event) => {
+    const p = toStage(event);
+    game.hover.x = p.x;
+    game.hover.y = p.y;
+    const hit = game.hits.at(p.x, p.y);
+    canvas.style.cursor = hit ? "pointer" : "default";
+    game.hoverAction = hit ? hit.action : null;
+    game.hoverData = hit ? hit.data : null;
   });
-  root.addEventListener("contextmenu", (event) => {
-    if (event.target.closest(".card")) event.preventDefault();
+
+  canvas.addEventListener("click", (event) => {
+    const p = toStage(event);
+    const hit = game.hits.at(p.x, p.y);
+    if (hit) game.dispatch(hit.action, hit.data);
   });
 }

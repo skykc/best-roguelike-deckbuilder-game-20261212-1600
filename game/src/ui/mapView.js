@@ -1,62 +1,87 @@
-// The room map: branching lanes, named nodes, the road taken and the road ahead.
-import { NODE_INFO, reachableNext } from "../engine/mapGen.js";
-import { actByNumber } from "../data/acts.js";
+// The branching room map: ten floors, named nodes, edges, the road taken in
+// gold, reachable rooms pulsing. The boss crowns the top of every act.
+import { drawBackdrop } from "../render/actBackdrop.js";
+import { drawNode } from "../render/nodeIcon.js";
+import { nodeById, reachableNodes } from "../engine/mapGen.js";
+import { actInfo } from "../data/acts.js";
+import { NODE_TYPES } from "../data/nodeTypes.js";
+import { drawTitle } from "./buttons.js";
+import { drawProgressRail } from "./progressRail.js";
 
-export function mapHtml(run, opts = {}) {
-  const map = run.map;
-  const act = actByNumber(run.act);
-  const reachable = new Set(reachableNext(map, run.nodeId));
-  const W = 760, rowH = 44, laneW = 150;
-  const H = map.rows * rowH + 30;
-  const pos = (n) => ({ x: 95 + n.lane * laneW, y: H - 34 - n.row * rowH });
-  const edges = map.nodes.flatMap((n) => n.next.map((id) => {
-    const t = map.nodes.find((m) => m.id === id);
-    const a = pos(n), b = pos(t);
-    const taken = n.visited && t.visited;
-    const open = n.id === run.nodeId && reachable.has(id);
-    return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="map-edge ${taken ? "edge-taken" : ""} ${open ? "edge-open" : ""}"/>`;
-  })).join("");
-  const nodes = map.nodes.map((n) => {
-    const p = pos(n);
-    const info = NODE_INFO[n.type];
-    const isHere = n.id === run.nodeId;
-    const isOpen = reachable.has(n.id) && !opts.readOnly;
-    return `<g class="map-node node-${n.type} ${n.visited ? "node-visited" : ""} ${isHere ? "node-here" : ""} ${isOpen ? "node-open" : ""}"
-        ${isOpen ? `data-action="travel" data-id="${n.id}"` : ""}>
-      <circle cx="${p.x}" cy="${p.y}" r="${n.type === "boss" ? 21 : 16}"/>
-      <text x="${p.x}" y="${p.y + 6}" text-anchor="middle" class="map-node-icon">${info.icon}</text>
-      <text x="${p.x + 24}" y="${p.y + 4}" class="map-node-label">${n.type === "boss" && n.lane !== 1 ? "" : info.label}</text>
-      ${isHere ? `<text x="${n.lane === 0 ? p.x - 6 : p.x}" y="${p.y - 26}" text-anchor="${n.lane === 0 ? "start" : "middle"}" class="map-here-label">▼ TESSA IS HERE</text>` : ""}
-    </g>`;
-  }).join("");
-  const legend = Object.entries(NODE_INFO).filter(([k]) => k !== "gate")
-    .map(([, v]) => `<span>${v.icon} ${v.label}</span>`).join("");
-  return `<section class="map-screen">
-    <h2>ACT ${run.act} — ${act.name}</h2>
-    <p class="screen-sub">${act.tag} · choose the next room — the boss ends the act, the Ninth Toll ends the run.</p>
-    <div class="map-wrap"><svg class="map-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${Math.min(H, 560)}">${edges}${nodes}</svg>
-      <div class="map-side">
-        <div class="map-legend">${legend}</div>
-        <div class="map-facts">
-          <div>Floor <b>${run.nodeId ? Number(run.nodeId.split("-")[0]) + 1 : 0}/${act.rows}</b></div>
-          <div>Deck <b>${run.deck.length} cards</b> · Relics <b>${run.relics.length}</b></div>
-          <div>Gold <b>🪙 ${run.gold}</b> · HP <b>❤ ${run.hp}/${run.maxHp}</b></div>
-          <div>Boss of this act: <b>${run.bossName ?? "unknown — reach the top"}</b></div>
-          <p>Elites 💀 pay relics. Rests 🔥 mend or forge. Shops 🛒 sell cards, relics, potions and removal. Every road ends at a boss 👑.</p>
-        </div>
-      </div>
-    </div>
-  </section>`;
+export function mapNodePos(node, w) {
+  const x = w / 2 + (node.lane - 1.5) * 196;
+  const y = 682 - (node.floor - 1) * 50;
+  return { x, y };
 }
-export function miniMapHtml(run) {
-  const map = run.map;
-  const rows = [];
-  for (let row = map.rows - 1; row >= 0; row--) {
-    const cells = map.nodes.filter((n) => n.row === row).map((n) => {
-      const here = n.id === run.nodeId;
-      return `<span class="mini-node ${n.visited ? "mini-visited" : ""} ${here ? "mini-here" : ""}" title="${NODE_INFO[n.type].label}">${here ? "▼" : NODE_INFO[n.type].icon}</span>`;
-    }).join("");
-    rows.push(`<div class="mini-row">${cells}</div>`);
+
+export function drawMap(game, ctx, w, h, time, overlay = false) {
+  if (!overlay) drawBackdrop(ctx, game.run.act, w, h, time);
+  else {
+    ctx.fillStyle = "rgba(6,4,10,0.9)";
+    ctx.fillRect(0, 60, w, h - 96);
   }
-  return `<div class="mini-map"><div class="mini-title">ACT ${run.act} MAP</div>${rows.join("")}</div>`;
+  const run = game.run;
+  const info = actInfo(run.act);
+  drawTitle(ctx, `ACT ${run.act} — ${info.name.toUpperCase()}`, w / 2, 122, 36, info.accent);
+  ctx.fillStyle = "rgba(253,246,227,0.9)";
+  ctx.font = "italic 19px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.fillText(`"${info.blurb}"  ·  choose your road — every node is named`, w / 2, 152);
+  drawProgressRail(game, ctx, 36, 186);
+
+  const reachable = new Set(reachableNodes(run.map, run.currentNodeId).map((n) => n.id));
+
+  // Edges
+  for (const node of run.map.nodes) {
+    const from = mapNodePos(node, w);
+    for (const nextId of node.next) {
+      const to = mapNodePos(nodeById(run.map, nextId), w);
+      const taken = node.visited && nodeById(run.map, nextId).visited;
+      const open = node.id === run.currentNodeId && reachable.has(nextId);
+      ctx.strokeStyle = taken ? "#ffd94d" : open ? "rgba(255,217,77,0.85)" : "rgba(253,246,227,0.28)";
+      ctx.lineWidth = taken || open ? 4.5 : 2.5;
+      ctx.setLineDash(open ? [9, 7] : []);
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // Nodes
+  for (const node of run.map.nodes) {
+    const pos = mapNodePos(node, w);
+    const state = node.id === run.currentNodeId ? "current"
+      : reachable.has(node.id) ? "reachable"
+      : node.visited ? "visited" : "locked";
+    drawNode(ctx, node, pos.x, pos.y, state, time);
+    if (state === "reachable" && !overlay) {
+      game.hits.add(pos.x - 34, pos.y - 34, 68, 68, "travel", node.id);
+    }
+    // Floor number at the left of each row
+    if (node.lane === Math.min(...run.map.byFloor[node.floor - 1].map((n) => n.lane))) {
+      ctx.fillStyle = "rgba(253,246,227,0.75)";
+      ctx.font = "bold 17px Georgia, serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`F${node.floor}`, w / 2 - 356, pos.y);
+    }
+  }
+
+  // Legend
+  let lx = 36;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 16px Georgia, serif";
+  for (const [kind, info2] of Object.entries(NODE_TYPES)) {
+    ctx.fillStyle = info2.color;
+    ctx.fillText(`${info2.glyph} ${info2.label}`, lx, h - 58);
+    lx += ctx.measureText(`${info2.glyph} ${info2.label}`).width + 30;
+  }
+  if (overlay) {
+    ctx.fillStyle = "#ffd94d";
+    ctx.font = "bold 19px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("press M or Esc to return", w / 2, h - 58);
+  }
 }

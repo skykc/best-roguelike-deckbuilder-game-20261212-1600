@@ -1,21 +1,20 @@
-// Run score with the formula printed wherever the score appears.
-export function scoreBreakdown(run) {
-  const s = run.stats;
-  const parts = [
-    ["Floors climbed", s.floors, 40],
-    ["Enemies tolled", s.kills, 25],
-    ["Elites felled", s.elites, 120],
-    ["Bosses paid in full", s.bosses, 400],
-    ["Relics carried", run.relics.length, 60],
-    ["Gold in purse", run.gold, 1],
-    ["HP remaining", Math.max(0, run.hp), 3],
-    ["Chains broken for toll", s.chainsBroken, 15],
-    ["Longest chain", s.maxChain, 30],
-    ["Turns taken", s.turns, -2],
-  ];
-  const rows = parts.map(([label, count, each]) => ({ label, count, each, points: count * each }));
-  return { rows, total: rows.reduce((sum, r) => sum + r.points, 0) };
+// Live run score from the printed formula, plus the stat block the victory
+// screen and HUD share so the number never disagrees with itself.
+import { computeScore } from "../data/scoreFormula.js";
+
+export function scoreStats(run) {
+  return {
+    floors: run.floorsTotal,
+    kills: run.stats.kills,
+    elites: run.stats.elites,
+    bosses: run.stats.bosses,
+    gold: run.gold,
+    hp: Math.max(0, run.hp),
+    bestChain: run.stats.bestChain,
+    tollPaid: run.stats.tollPaid,
+  };
 }
-export function scoreFormulaText() {
-  return "SCORE = floors×40 + kills×25 + elites×120 + bosses×400 + relics×60 + gold + HP×3 + breaks×15 + best chain×30 − turns×2";
+
+export function liveScore(run) {
+  return computeScore(scoreStats(run));
 }

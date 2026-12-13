@@ -1,42 +1,41 @@
-// Drinking a potion mid-fight; every effect is a number on the HUD.
-import { POTIONS } from "../data/potions.js";
-import { addStatus } from "./statusEffects.js";
+// Drinking a potion mid-combat: damage, status, healing, draw, energy —
+// resolved instantly, slot emptied, number floated where it lands.
+import { potionById } from "../data/potions.js";
+import { damageEnemy } from "./cardEffects.js";
+import { applyStatus } from "./statusEffects.js";
 import { drawCards } from "./deckPiles.js";
-import { dealDamage } from "./cardEffects.js";
+import { heal } from "./runState.js";
 
-export function potionByName(name) {
-  const p = POTIONS.find((x) => x[0] === name);
-  return p ? { name: p[0], icon: p[1], desc: p[2], code: p[3], price: p[4] } : null;
-}
-export function drinkPotion(run, combat, index) {
-  const name = run.potions[index];
-  if (!name || !combat || combat.over) return null;
-  const potion = potionByName(name);
-  run.potions.splice(index, 1);
-  const all = combat.enemies.filter((e) => e.hp > 0);
-  const fx = {
-    energy2: () => { combat.energy += 2; },
-    heal12: () => { run.hp = Math.min(run.maxHp, run.hp + 12); },
-    heal20: () => { run.hp = Math.min(run.maxHp, run.hp + 20); },
-    block14: () => { combat.block += 14; },
-    draw3: () => drawCards(run, combat, 3),
-    toll4: () => { combat.toll += 4; },
-    scorchAll6: () => all.forEach((e) => addStatus(e, "scorch", 6)),
-    rustAll3: () => all.forEach((e) => addStatus(e, "rust", 3)),
-    sapAll3: () => all.forEach((e) => addStatus(e, "sap", 3)),
-    might2: () => addStatus(combat, "might", 2),
-    chainPlus2: () => { combat.chain.count += 2; },
-    blockEnergy: () => { combat.block += 20; combat.energy += 1; },
-    drawToll: () => { drawCards(run, combat, 2); combat.toll += 2; },
-    antidote: () => { combat.status.sap = 0; combat.status.rust = 0; run.hp = Math.min(run.maxHp, run.hp + 6); },
-    regen3: () => addStatus(combat, "regen", 3),
-    plating4: () => addStatus(combat, "plating", 4),
-    damageAll18: () => all.forEach((e) => dealDamage(run, combat, e, 18, potion.name)),
-    ninthSip: () => { combat.energy += 1; drawCards(run, combat, 2); combat.toll += 2; },
-  };
-  fx[potion.code]?.();
-  combat.log.push(`Tessa drinks ${potion.name}: ${potion.desc}`);
-  combat.callout = `${potion.icon} ${potion.name.toUpperCase()}`;
-  if (combat.enemies.every((e) => e.hp <= 0)) combat.over = true;
-  return potion;
+export function drinkPotion(game, slot) {
+  const run = game.run;
+  const combat = game.combat;
+  const potionId = run.potions[slot];
+  if (!potionId || !combat || combat.over) return false;
+  const potion = potionById(potionId);
+  const living = combat.enemies.filter((e) => e.hp > 0);
+  const first = living[0];
+
+  switch (potion.effect) {
+    case "damage": if (first) damageEnemy(game, first, potion.value, potion.name); break;
+    case "damageAll": for (const e of living) damageEnemy(game, e, potion.value, potion.name); break;
+    case "poison": if (first) applyStatus(first, "poison", potion.value); break;
+    case "burn": if (first) applyStatus(first, "burn", potion.value); break;
+    case "weakAll": for (const e of living) applyStatus(e, "weak", potion.value); break;
+    case "vulnAll": for (const e of living) applyStatus(e, "vuln", potion.value); break;
+    case "heal": heal(run, potion.value); break;
+    case "draw": drawCards(run.rng, combat.piles, potion.value); break;
+    case "energy": combat.energy += potion.value; break;
+    case "block": combat.playerBlock += potion.value; break;
+    case "strength": combat.powers.strength += potion.value; break;
+    case "toll": combat.toll += potion.value; break;
+    case "drawEnergy": drawCards(run.rng, combat.piles, potion.value); combat.energy += 1; break;
+    case "blockHeal": combat.playerBlock += potion.value; heal(run, 8); break;
+    case "fullReset": heal(run, 12); drawCards(run.rng, combat.piles, 2); combat.energy += 1; break;
+    default: break;
+  }
+  run.potions[slot] = null;
+  game.callout(`${potion.name.toUpperCase()} — ${potion.text.toUpperCase()}`);
+  game.sound.ui();
+  game.afterAction();
+  return true;
 }

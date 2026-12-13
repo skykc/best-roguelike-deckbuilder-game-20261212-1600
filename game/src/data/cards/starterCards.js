@@ -1,15 +1,15 @@
-// Starter cards: Tessa's opening ledger, twelve cards she trusts with her life.
+// The four cards every ledger-keeper starts with, one per suit, so the first
+// hand already teaches chaining: play one suit, then break it for Toll.
 export const STARTER_CARDS = [
-  ["Toll Jab", 1, "Ember", "ATK", 6, 0, "", "starter"],
-  ["Causeway Cut", 1, "Salt", "ATK", 6, 0, "", "starter"],
-  ["Gatehouse Guard", 1, "Verdigris", "SKL", 0, 5, "", "starter"],
-  ["Dusk Parry", 1, "Violet", "SKL", 0, 5, "", "starter"],
-  ["Ember Stamp", 1, "Ember", "ATK", 7, 0, "", "starter"],
-  ["Salt Stamp", 1, "Salt", "ATK", 7, 0, "", "starter"],
-  ["Copper Stamp", 1, "Verdigris", "ATK", 7, 0, "", "starter"],
-  ["Violet Stamp", 1, "Violet", "ATK", 7, 0, "", "starter"],
-  ["Ledger Shield", 1, "Toll", "SKL", 0, 6, "toll1", "starter"],
-  ["First Toll", 0, "Toll", "SKL", 0, 0, "toll2", "starter"],
-  ["Chain Primer", 1, "Ember", "SKL", 0, 4, "draw1", "starter"],
-  ["Roadman's Resolve", 1, "Salt", "SKL", 0, 7, "", "starter"],
+  { id: "keepers-strike", name: "Keeper's Strike", suit: "ember", cost: 1, type: "attack", dmg: 6, rarity: "starter" },
+  { id: "keepers-note", name: "Keeper's Note", suit: "ink", cost: 1, type: "attack", dmg: 4, poison: 2, rarity: "starter" },
+  { id: "keepers-ward", name: "Keeper's Ward", suit: "salt", cost: 1, type: "skill", block: 7, rarity: "starter" },
+  { id: "keepers-glance", name: "Keeper's Glance", suit: "glass", cost: 1, type: "skill", block: 4, draw: 1, rarity: "starter" },
+];
+
+// The starting deck: ten cards, weighted so Ember chains happen early.
+export const STARTING_DECK_IDS = [
+  "keepers-strike", "keepers-strike", "keepers-strike", "ember-strike",
+  "keepers-note", "keepers-note", "keepers-ward", "keepers-ward",
+  "keepers-glance", "stoke",
 ];

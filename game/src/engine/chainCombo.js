@@ -1,36 +1,44 @@
-// The chain rule, the heart of Emberledger: play one suit in a row and each link
-// pays bonus damage and Block; break the chain with a new suit and the toll pays
-// you Toll tokens equal to the links you broke. Toll cards are wild and never break.
-import { SUITS } from "../data/hero.js";
-import { relicStat } from "./relicHooks.js";
+// The chain: play one suit in a row and every link pays bonus damage and
+// Block. Break the chain with a new suit and the toll pays you Toll tokens
+// for every link you broke. Spend 3 Toll for +1 Energy and a card.
+import { suitsChain } from "../data/cards/suitInfo.js";
 
-export function chainBonusPerLink(run, combat) {
-  return 2 + relicStat(run, "chainBonus") + (combat.powers.powerChain ? 2 : 0);
+export const TOLL_SPEND_COST = 3;
+
+export function freshChain() {
+  return { suit: null, count: 0 };
 }
-// Returns {bonus, broke, tollPaid, label} and updates combat.chain.
-export function advanceChain(run, combat, card) {
-  const chain = combat.chain;
-  const wild = card.suit === "Toll";
-  if (!chain.suit || wild || chain.suit === "Toll" || card.suit === chain.suit) {
-    if (!wild && chain.suit === "Toll") chain.suit = card.suit;
-    if (!chain.suit) chain.suit = card.suit;
-    chain.count += 1;
-    const bonus = (chain.count - 1) * chainBonusPerLink(run, combat);
-    run.stats.maxChain = Math.max(run.stats.maxChain, chain.count);
-    return { bonus, broke: 0, tollPaid: 0, label: chain.count > 1 ? `${SUITS[chain.suit].chainName} ×${chain.count} +${bonus}` : "" };
+
+// Bonus per card at the current chain length: +2 per link past the first,
+// plus relic/power chainBonus. Chain ×3 with no relics = +4... printed live.
+export function chainBonusFor(chain, extraPerLink = 0) {
+  if (chain.count < 2) return 0;
+  return (chain.count - 1) * (2 + extraPerLink);
+}
+
+// Register a played card. Returns {bonus, brokeFor} — bonus applies to this
+// card; brokeFor is Toll tokens earned if this card broke the old chain.
+export function registerPlay(chain, suit, extraPerLink = 0, tollOnBreak = 0) {
+  let brokeFor = 0;
+  if (chain.suit && !suitsChain(chain.suit, suit)) {
+    brokeFor = chain.count >= 2 ? chain.count + tollOnBreak : 0;
+    chain.suit = suit === "toll" ? chain.suit : suit;
+    chain.count = 1;
+    return { bonus: 0, brokeFor, count: chain.count };
   }
-  const broke = chain.count;
-  const tollPaid = broke >= 2 ? broke + relicStat(run, "breakToll") + (combat.powers.powerToll ? 1 : 0) : 0;
-  combat.toll += tollPaid;
-  run.stats.chainsBroken += broke >= 2 ? 1 : 0;
-  chain.suit = card.suit;
-  chain.count = 1;
-  return { bonus: 0, broke, tollPaid, label: tollPaid > 0 ? `CHAIN BROKEN ×${broke} → +${tollPaid} TOLL` : "" };
+  if (!chain.suit) chain.suit = suit;
+  if (suit !== "toll") chain.suit = suit;
+  chain.count += 1;
+  return { bonus: chainBonusFor(chain, extraPerLink), brokeFor, count: chain.count };
 }
-export function spendToll(combat) {
-  if (combat.toll < 3) return false;
-  combat.toll -= 3;
-  combat.energy += 1;
-  combat.pendingDraw += 1;
-  return true;
+
+export function chainLabel(chain, extraPerLink = 0) {
+  if (!chain.suit || chain.count < 2) return null;
+  const suitName = chain.suit.toUpperCase();
+  return `${suitName} CHAIN ×${chain.count} +${chainBonusFor(chain, extraPerLink)}`;
+}
+
+export function resetChain(chain) {
+  chain.suit = null;
+  chain.count = 0;
 }

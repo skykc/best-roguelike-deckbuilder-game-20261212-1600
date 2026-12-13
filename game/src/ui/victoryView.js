@@ -1,37 +1,88 @@
-// Run end: the final ledger, score formula, deck and relics in full.
-import { scoreBreakdown, scoreFormulaText } from "../engine/scoreRun.js";
-import { relicListHtml } from "./relicBar.js";
-import { SUITS } from "../data/hero.js";
+// Run summary, win or lose: final score with its printed formula, every
+// statistic counted, and the deck + relic collection laid out in full.
+import { drawBackdrop } from "../render/actBackdrop.js";
+import { drawHero } from "../render/heroFigure.js";
+import { cardById } from "../data/cards/allCards.js";
+import { relicById } from "../data/relics/allRelics.js";
+import { SCALE } from "../data/scaleStrip.js";
+import { SCORE_FORMULA_TEXT } from "../data/scoreFormula.js";
+import { liveScore, scoreStats } from "../engine/scoreRun.js";
+import { runProgressPct } from "./progressRail.js";
+import { drawButton, drawTitle } from "./buttons.js";
+import { drawPanel } from "./footerStrip.js";
+import { drawCard, CARD_W, CARD_H } from "./cardView.js";
+import { fmt } from "../core/formatNumbers.js";
 
-function deckSummaryHtml(run) {
-  const bySuit = {};
-  for (const card of run.deck) bySuit[card.def.suit] = (bySuit[card.def.suit] || 0) + 1;
-  const suits = Object.entries(bySuit)
-    .map(([suit, n]) => `<span style="color:${SUITS[suit].color}">${SUITS[suit].icon} ${suit} ×${n}</span>`).join(" · ");
-  const best = [...run.deck].sort((a, b) => (b.def.dmg + b.def.block) - (a.def.dmg + a.def.block)).slice(0, 5)
-    .map((c) => `${c.name}${c.up ? "+" : ""}`).join(" · ");
-  return `<div class="deck-summary">🂠 FINAL DECK — ${run.deck.length} CARDS (${run.deck.filter((c) => c.up).length} upgraded)<br>
-    ${suits}<br><small>Strongest pages: ${best}</small></div>`;
-}
+export function drawVictory(game, ctx, w, h, time) {
+  drawBackdrop(ctx, game.run.act, w, h, time);
+  const run = game.run;
+  const won = run.won;
+  drawHero(ctx, 170, 400, 1.35, time);
+  drawTitle(ctx, won ? "♛ THE LEDGER CLOSES — YOU WIN" : "✝ THE LEDGER CLOSES ON YOU",
+    w / 2 + 90, 128, 42, won ? "#ffd94d" : "#ff5a4d");
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#fdf6e3";
+  ctx.font = "italic 21px Georgia, serif";
+  ctx.fillText(won
+    ? "The First Keeper bows. Every card you burned is written — and paid."
+    : `The run ends in Act ${run.act}, ${runProgressPct(run)}% of the road walked. The toll was collected.`,
+    w / 2 + 90, 172);
 
-export function victoryHtml(run, won) {
-  const { rows, total } = scoreBreakdown(run);
-  const table = rows.map((r) =>
-    `<tr><td>${r.label}</td><td>${r.count}</td><td>× ${r.each}</td><td class="score-points">${r.points}</td></tr>`).join("");
-  return `<section class="victory-screen">
-    <h2>${won ? "🏆 THE NINTH TOLL IS PAID IN FULL" : "💀 THE ROAD COLLECTS TESSA QUILL"}</h2>
-    <p class="screen-sub">${won
-      ? "Four acts, twelve gates, one ledger balanced. Tessa stamps the last receipt and walks home free."
-      : `Fell in Act ${run.act} with ${run.deck.length} cards and ${run.relics.length} relics. The causeway keeps the change.`}</p>
-    <div class="victory-cols">
-      <div class="score-box"><div class="score-total">★ ${total}</div>
-        <table class="score-table">${table}</table>
-        <div class="score-formula">${scoreFormulaText()}</div>
-        <div class="run-facts">Cards played ${run.stats.cardsPlayed} · turns ${run.stats.turns} · longest chain ×${run.stats.maxChain} · gold earned 🪙 ${run.stats.goldEarned}</div>
-      </div>
-      <div class="relic-collection"><h3>RELICS CARRIED (${run.relics.length})</h3>${relicListHtml(run)}</div>
-    </div>
-    ${deckSummaryHtml(run)}
-    <button class="skip-btn big-btn" data-action="new-run">▶ New run down the causeway</button>
-  </section>`;
+  const stats = scoreStats(run);
+  drawPanel(ctx, 330, 204, 560, 252);
+  ctx.fillStyle = "#ffd94d";
+  ctx.font = "bold 52px Georgia, serif";
+  ctx.fillText(`SCORE ${fmt(liveScore(run))}`, 610, 248);
+  ctx.font = "bold 14.5px Georgia, serif";
+  ctx.fillStyle = "#ffb02f";
+  ctx.fillText(SCORE_FORMULA_TEXT, 610, 288);
+
+  const rows = [
+    [`Floors climbed ${stats.floors}/40`, `Foes felled ${stats.kills}`],
+    [`Elites ${stats.elites} · Bosses ${stats.bosses}/8`, `Best chain ×${stats.bestChain}`],
+    [`Gold kept ${fmt(stats.gold)}`, `HP left ${stats.hp}/${run.maxHp}`],
+    [`Cards played ${run.stats.cardsPlayed}`, `✚ TOLL PAID ${stats.tollPaid}`],
+  ];
+  ctx.font = "bold 21px Georgia, serif";
+  ctx.fillStyle = "#fdf6e3";
+  rows.forEach(([left, right], i) => {
+    ctx.textAlign = "left";
+    ctx.fillText(left, 368, 330 + i * 34);
+    ctx.textAlign = "right";
+    ctx.fillText(right, 852, 330 + i * 34);
+  });
+  ctx.textAlign = "center";
+
+  // Relic collection
+  drawPanel(ctx, 922, 204, 322, 252);
+  ctx.fillStyle = "#ffd94d";
+  ctx.font = "bold 22px Georgia, serif";
+  ctx.fillText(`RELICS ${run.relics.length}/${SCALE.relics}`, 1083, 232);
+  ctx.font = "bold 16.5px Georgia, serif";
+  ctx.fillStyle = "#fdf6e3";
+  run.relics.slice(0, 9).forEach((id, i) => {
+    const relic = relicById(id);
+    ctx.textAlign = "left";
+    ctx.fillText(`${relic.icon} ${relic.name}`, 948, 266 + i * 22);
+  });
+  if (run.relics.length > 9) {
+    ctx.textAlign = "center";
+    ctx.fillText(`+${run.relics.length - 9} more relics`, 1083, 266 + 9 * 22);
+  }
+  ctx.textAlign = "center";
+
+  // Deck collection strip
+  ctx.fillStyle = "#ffd94d";
+  ctx.font = "bold 22px Georgia, serif";
+  ctx.fillText(`FINAL DECK — ${run.deck.length} CARDS (of ${SCALE.cards} in the ledger)`, w / 2, 492);
+  const scale = 0.62;
+  const cw = CARD_W * scale;
+  const show = Math.min(run.deck.length, 11);
+  const totalW = show * cw + (show - 1) * 12;
+  run.deck.slice(0, show).forEach((cardId, i) => {
+    drawCard(ctx, cardById(cardId), w / 2 - totalW / 2 + i * (cw + 12), 516, { scale });
+  });
+
+  drawButton(game, ctx, w / 2 - 160, 676, 380, 62, "▶  NEW RUN", "new-run", null, { fontSize: 26 });
 }

@@ -1,17 +1,22 @@
-// Relic hooks: every relic is a stat, and every stat is summed in one place.
-import { RELIC_BY_NAME } from "../data/relics/allRelics.js";
+// Relic hooks: every relic effect is a counted number summed across the
+// collection, so the relic bar can print exactly what each icon is doing.
+import { relicById } from "../data/relics/allRelics.js";
 
-export function relicStat(run, stat) {
-  return run.relics.reduce((sum, name) => {
-    const r = RELIC_BY_NAME.get(name);
-    return sum + (r && r.stat === stat ? r.value : 0);
-  }, 0);
-}
-export function grantRelic(run, name) {
-  if (!run.relics.includes(name)) run.relics.push(name);
-  if (RELIC_BY_NAME.get(name)?.stat === "maxHp") {
-    run.maxHp += RELIC_BY_NAME.get(name).value;
-    run.hp += RELIC_BY_NAME.get(name).value;
+export function relicTotals(relicIds) {
+  const totals = {
+    startBlock: 0, maxHp: 0, startDraw: 0, goldBonus: 0, startToll: 0,
+    burnBonus: 0, poisonBonus: 0, shopDiscount: 0, healAfterCombat: 0,
+    startStrength: 0, blockBonus: 0, chainBonus: 0, goldNow: 0,
+    maxEnergy: 0, drawPerTurn: 0, tollOnBreak: 0, weakBonus: 0,
+    energyPerTurn: 0,
+  };
+  for (const id of relicIds) {
+    const relic = relicById(id);
+    if (relic.effect in totals) totals[relic.effect] += relic.value;
   }
+  return totals;
 }
-export function unownedRelics(run, all) { return all.filter((r) => !run.relics.includes(r.name)); }
+
+export function hasRelic(relicIds, id) {
+  return relicIds.includes(id);
+}

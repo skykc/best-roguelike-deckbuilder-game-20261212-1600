@@ -1,8 +1,14 @@
-// The four acts of the Cinder Causeway, each a toll-road with its own weather.
+// Four acts, ten floors each. The map of each act ends at its boss; the run
+// ends only when the First Keeper's ledger closes — or yours does.
 export const ACTS = [
-  { n: 1, name: "The Ashen Tollgate", tag: "where the road begins in cinders", sky: ["#2b1408", "#571f0a", "#0d0705"], accent: "#ff9a3c", rows: 12 },
-  { n: 2, name: "The Saltmarket Below", tag: "trading floors under a drowned sky", sky: ["#06222b", "#0b3d4a", "#04141a"], accent: "#7fe7dc", rows: 12 },
-  { n: 3, name: "The Verdigris Foundry", tag: "every bell here was somebody's debt", sky: ["#0a2418", "#14402a", "#05120c"], accent: "#5fe8a8", rows: 13 },
-  { n: 4, name: "The Ninth Toll", tag: "the last gate, and it knows your name", sky: ["#1d0b33", "#341257", "#0c0518"], accent: "#c99aff", rows: 13 },
+  { n: 1, name: "The Ashen Tollgate", hue: 22, sky: ["#2a1408", "#120806"], accent: "#ff7a2f", floors: 10, blurb: "Every debt begins as a spark." },
+  { n: 2, name: "The Saltmarket Below", hue: 45, sky: ["#241c0c", "#100d06"], accent: "#f2e6c9", floors: 10, blurb: "Everything is priced. Even mercy." },
+  { n: 3, name: "The Inkdark Stacks", hue: 268, sky: ["#170f2e", "#0a0618"], accent: "#b78bff", floors: 10, blurb: "What was crossed out still reads you." },
+  { n: 4, name: "The Glass Cathedral", hue: 195, sky: ["#08222e", "#04121a"], accent: "#6fe3ff", floors: 10, blurb: "Light through every crack you made." },
 ];
-export function actByNumber(n) { return ACTS[Math.min(ACTS.length, Math.max(1, n)) - 1]; }
+
+export function actInfo(n) {
+  return ACTS[n - 1];
+}
+
+export const TOTAL_FLOORS = ACTS.reduce((sum, a) => sum + a.floors, 0);

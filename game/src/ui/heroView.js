@@ -1,27 +1,33 @@
-// Tessa on stage: figure, HP/Block, status stacks, chain and Toll readouts.
-import { HERO, SUITS } from "../data/hero.js";
-import { statusList } from "../engine/statusEffects.js";
-import { heroFigureSvg } from "../render/heroFigure.js";
-import { floatersFor } from "./damageNumbers.js";
-import { chainBonusPerLink } from "../engine/chainCombo.js";
+// Hero presentation in combat: figure, name plate, HP and status chips.
+import { drawHero } from "../render/heroFigure.js";
+import { drawStatusChips } from "./statusChips.js";
+import { HERO } from "../data/hero.js";
+import { roundRect } from "./cardView.js";
 
-export function heroHtml(run, combat) {
-  const statuses = statusList(combat).map((s) =>
-    `<span class="status-chip status-${s.kind}" title="${s.label}">${s.icon} ${s.value}</span>`).join("");
-  const chain = combat.chain;
-  const chainHtml = chain.count > 0
-    ? `<div class="chain-readout" style="--suit:${SUITS[chain.suit].color}">${SUITS[chain.suit].chainName} ×${chain.count}` +
-      `<small>next link +${chain.count * chainBonusPerLink(run, combat)} · break it: +${chain.count >= 2 ? chain.count : 0} Toll</small></div>`
-    : `<div class="chain-readout chain-idle">NO CHAIN<small>play one suit in a row to build it</small></div>`;
-  return `<div class="hero-stage">
-    <div class="hero-figure">${heroFigureSvg(116)}${floatersFor(combat, "hero")}</div>
-    <div class="enemy-name">${HERO.name}</div>
-    <div class="enemy-hp hero-hp"><div class="enemy-hp-fill hero-fill" style="width:${Math.max(0, Math.round(run.hp / run.maxHp * 100))}%"></div>
-      <span>❤ ${run.hp}/${run.maxHp}${combat.block ? ` · 🛡 ${combat.block}` : ""}</span></div>
-    <div class="status-row">${statuses}</div>
-    ${chainHtml}
-    <div class="toll-readout">◉ TOLL <b>${combat.toll}</b>
-      <button class="toll-spend" data-action="spend-toll" ${combat.toll >= 3 ? "" : "disabled"} title="Spend 3 Toll: +1 Energy, draw 1 (key T)">spend 3 → +1⚡ draw 1</button>
-    </div>
-  </div>`;
+export const HERO_POS = { x: 254, y: 356 };
+
+export function drawHeroView(game, ctx, time) {
+  drawHero(ctx, HERO_POS.x, HERO_POS.y, 1.18, time, game.heroFlash > 0 ? 1 : 0);
+
+  // Name plate
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 24px Georgia, serif";
+  const label = `${HERO.name} · ❤ ${game.run.hp}/${game.run.maxHp}`;
+  const tw = ctx.measureText(label).width + 36;
+  ctx.fillStyle = "rgba(8,5,12,0.92)";
+  roundRect(ctx, HERO_POS.x - tw / 2, HERO_POS.y + 138, tw, 42, 11);
+  ctx.fill();
+  ctx.strokeStyle = "#ff7a2f";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.fillStyle = "#fdf6e3";
+  ctx.fillText(label, HERO_POS.x, HERO_POS.y + 160);
+
+  const combatant = {
+    status: game.combat.playerStatus,
+    strength: game.combat.powers.strength,
+    block: game.combat.playerBlock,
+  };
+  drawStatusChips(ctx, combatant, HERO_POS.x, HERO_POS.y + 100);
 }

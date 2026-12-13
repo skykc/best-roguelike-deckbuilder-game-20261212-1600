@@ -1,18 +1,12 @@
-// Tessa Quill, toll-keeper of the Cinder Causeway, ninth of her line.
+// Tessa Quill, keeper of the Emberledger — the archive where every burned
+// card is written down, and every toll is collected exactly once.
 export const HERO = {
-  name: "Tessa Quill",
-  title: "Toll-keeper of the Cinder Causeway",
-  maxHp: 84,
+  name: "TESSA QUILL",
+  title: "Keeper of the Emberledger",
+  maxHp: 72,
   baseEnergy: 3,
-  baseDraw: 5,
-  startGold: 99,
+  handSize: 5,
   potionSlots: 3,
-  motto: "Every road pays. I just keep the ledger.",
-};
-export const SUITS = {
-  Ember: { color: "#ff8a3c", dark: "#7a2d08", icon: "🔥", chainName: "EMBER CHAIN" },
-  Salt: { color: "#8fe8e0", dark: "#14555c", icon: "🧂", chainName: "SALT CHAIN" },
-  Verdigris: { color: "#5fe8a8", dark: "#145c38", icon: "🟢", chainName: "VERDIGRIS CHAIN" },
-  Violet: { color: "#c99aff", dark: "#47206e", icon: "🟣", chainName: "VIOLET CHAIN" },
-  Toll: { color: "#ffd166", dark: "#7a5410", icon: "◉", chainName: "TOLL CHAIN" },
+  startGold: 99,
+  motto: "Every card you burn is written in the ledger.",
 };

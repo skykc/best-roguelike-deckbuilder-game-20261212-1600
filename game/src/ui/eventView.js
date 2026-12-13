@@ -1,18 +1,32 @@
-// A roadside event: a story, two priced choices, no take-backs.
-export function eventHtml(run, event, result) {
-  const [name, story, labelA, , labelB] = event;
-  if (result) {
-    return `<section class="event-screen"><h2>❓ ${name}</h2>
-      <p class="event-story">${story}</p>
-      <div class="screen-message">${result}</div>
-      <button class="skip-btn" data-action="leave-node">Back to the road → map</button></section>`;
+// Event screen: a named mystery, two priced choices, no hidden third door.
+import { drawBackdrop } from "../render/actBackdrop.js";
+import { drawButton, drawTitle } from "./buttons.js";
+import { drawPanel } from "./footerStrip.js";
+import { wrapText } from "./cardText.js";
+
+export function drawEvent(game, ctx, w, h, time) {
+  drawBackdrop(ctx, game.run.act, w, h, time);
+  const event = game.event;
+  drawPanel(ctx, w / 2 - 460, 150, 920, 430);
+  ctx.font = "76px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("?", w / 2, 222);
+  drawTitle(ctx, event.name.toUpperCase(), w / 2, 292, 40, "#b78bff");
+
+  ctx.fillStyle = "#fdf6e3";
+  ctx.font = "italic 24px Georgia, serif";
+  wrapText(ctx, event.text, 800).forEach((line, i) => {
+    ctx.fillText(line, w / 2, 348 + i * 34);
+  });
+
+  if (!game.eventResult) {
+    drawButton(game, ctx, w / 2 - 420, 452, 840, 62, `1 · ${event.a.label}`, "event-choice", "a", { fontSize: 22 });
+    drawButton(game, ctx, w / 2 - 420, 528, 840, 62, `2 · ${event.b.label}`, "event-choice", "b", { fontSize: 22 });
+  } else {
+    ctx.fillStyle = "#9be15d";
+    ctx.font = "bold 25px Georgia, serif";
+    ctx.fillText(game.eventResult, w / 2, 478);
+    drawButton(game, ctx, w / 2 - 170, 520, 340, 60, "Walk on →", "leave-room", null, { fontSize: 24 });
   }
-  return `<section class="event-screen"><h2>❓ ${name}</h2>
-    <p class="event-story">${story}</p>
-    <div class="event-choices">
-      <button class="event-choice" data-action="event-choice" data-i="0"><b>1.</b> ${labelA}</button>
-      <button class="event-choice" data-action="event-choice" data-i="1"><b>2.</b> ${labelB}</button>
-    </div>
-    <p class="screen-sub">You carry 🪙 ${run.gold} · ❤ ${run.hp}/${run.maxHp} · deck ${run.deck.length} cards · relics ${run.relics.length}</p>
-  </section>`;
 }

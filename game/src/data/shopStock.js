@@ -1,10 +1,22 @@
-// Shop pricing rules for the roadside stalls of the causeway.
-export const SHOP_PRICES = { common: 45, uncommon: 75, rare: 130, starter: 30, relic: 150, potion: 50, remove: 75 };
-export function cardPrice(card, discountPct) {
-  const base = SHOP_PRICES[card.rarity] ?? 60;
-  return Math.max(5, Math.round(base * (1 - discountPct / 100)));
+// Shop pricing: every price is printed on the card, and removal has a price
+// that climbs each time — the ledger charges for forgetting.
+export const SHOP_PRICES = {
+  common: 48,
+  uncommon: 78,
+  rare: 145,
+  relicCommon: 150,
+  relicUncommon: 210,
+  relicRare: 290,
+  potion: 52,
+  removalBase: 75,
+  removalStep: 25,
+};
+
+export function removalPrice(timesRemoved, discountPct = 0) {
+  const raw = SHOP_PRICES.removalBase + timesRemoved * SHOP_PRICES.removalStep;
+  return Math.round(raw * (1 - discountPct / 100));
 }
-export function relicPrice(discountPct) { return Math.max(20, Math.round(SHOP_PRICES.relic * (1 - discountPct / 100))); }
-export function removalPrice(removalsSoFar, discountPct) {
-  return Math.max(10, Math.round((SHOP_PRICES.remove + removalsSoFar * 25) * (1 - discountPct / 100)));
+
+export function discounted(price, discountPct = 0) {
+  return Math.max(1, Math.round(price * (1 - discountPct / 100)));
 }

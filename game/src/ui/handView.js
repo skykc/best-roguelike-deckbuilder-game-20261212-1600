@@ -1,33 +1,42 @@
-// The hand: fanned cards, energy orb, end-turn button, incoming damage warning.
-import { cardHtml } from "./cardView.js";
-import { canPlay } from "../engine/playCard.js";
-import { incomingDamage } from "../engine/enemyIntents.js";
-import { SUITS } from "../data/hero.js";
+// The hand: fanned cards along the bottom, hovered card lifts and grows,
+// key numbers printed, chain bonus already added into the rules text.
+import { cardById } from "../data/cards/allCards.js";
+import { drawCard, CARD_W, CARD_H } from "./cardView.js";
+import { chainBonusFor } from "../engine/chainCombo.js";
+import { suitsChain } from "../data/cards/suitInfo.js";
 
-export function handHtml(run, combat) {
-  const cards = combat.hand.map((card, i) => {
-    const playable = canPlay(combat, card);
-    let preview = "";
-    if (combat.chain.count >= 1 && (card.def.suit === combat.chain.suit || card.def.suit === "Toll")) {
-      preview = `${SUITS[combat.chain.suit].chainName} ×${combat.chain.count + 1}`;
-    } else if (combat.chain.count >= 2) {
-      preview = `break → +${combat.chain.count} Toll`;
+export function handLayout(count, w) {
+  const spacing = count <= 5 ? 166 : Math.min(166, (w - 400) / Math.max(1, count - 1));
+  const totalW = spacing * (count - 1) + CARD_W;
+  const startX = (w - totalW) / 2 + 44;
+  return { spacing, startX, y: 558 };
+}
+
+export function drawHand(game, ctx, w) {
+  const combat = game.combat;
+  const hand = combat.piles.hand;
+  const { spacing, startX, y } = handLayout(hand.length, w);
+  const extra = combat.totals.chainBonus + combat.powers.chainBonus;
+
+  hand.forEach((cardId, i) => {
+    const card = cardById(cardId);
+    const hovered = game.hoverAction === "play-card" && game.hoverData === i;
+    const affordable = combat.energy >= card.cost;
+    // Preview the chain bonus this card would gain if played now.
+    let previewBonus = 0;
+    if (combat.chain.suit && suitsChain(combat.chain.suit, card.suit)) {
+      previewBonus = chainBonusFor({ suit: combat.chain.suit, count: combat.chain.count + 1 }, extra);
     }
-    return cardHtml(card, {
-      playable, keyHint: String(i + 1), chainPreview: preview,
-      attrs: `data-action="play-card" data-i="${i}"`,
-      cls: `hand-card ${playable ? "playable" : ""}`,
+    const cx = startX + i * spacing;
+    const cy = hovered ? y - 34 : y;
+    drawCard(ctx, card, cx, cy, {
+      affordable,
+      hovered,
+      keyNumber: i + 1,
+      chainBonus: previewBonus,
+      strength: combat.powers.strength,
+      scale: hovered ? 1.07 : 1,
     });
-  }).join("");
-  const incoming = incomingDamage(combat, combat);
-  const unblocked = Math.max(0, incoming - combat.block);
-  return `<div class="hand-zone">
-    <div class="energy-orb" title="Energy"><span class="energy-num">${combat.energy}</span><small>/ ${combat.energyMax} ⚡</small></div>
-    <div class="hand">${cards || `<div class="hand-empty">Hand empty — end the turn (E).</div>`}</div>
-    <div class="turn-box">
-      <div class="incoming ${unblocked > 0 ? "incoming-danger" : ""}">INCOMING ⚔ ${incoming}${combat.block ? ` − 🛡 ${combat.block}` : ""}${unblocked > 0 ? ` = <b>${unblocked} to HP</b>` : " · fully blocked"}</div>
-      <button class="end-turn" data-action="end-turn">END TURN <small>(E)</small></button>
-      <div class="turn-num">TURN ${combat.turn}</div>
-    </div>
-  </div>`;
+    game.hits.add(cx, cy, CARD_W, CARD_H, "play-card", i);
+  });
 }
